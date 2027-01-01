@@ -23,7 +23,7 @@ import {
 } from 'react-native';
 import type { ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { editRange, spans, type Mark } from '../utils/inlineFormat';
+import { decode, encode, change, styleAt, format } from '../utils/liveEditor';
 import { useMentions } from 'react-native-controlled-mentions';
 import type { TriggersConfig } from 'react-native-controlled-mentions';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -43,7 +43,7 @@ import { GlassSurface } from '../components/GlassSurface';
 import { KeyboardSpacer } from '../components/KeyboardSpacer';
 import { IconButton } from '../components/IconButton';
 import { LanguageToggleButton } from '../components/LanguageToggleButton';
-import { NoteContentView } from '../components/NoteContentView';
+
 import { PressableScale } from '../components/PressableScale';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { ScreenContainer } from '../components/ScreenContainer';
@@ -221,7 +221,6 @@ export const NoteEditorScreen = () => {
   const [renameTargetFileUri, setRenameTargetFileUri] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [detailsTargetGroupId, setDetailsTargetGroupId] = useState<string | null>(null);
-  const [isReadingContent, setIsReadingContent] = useState(false);
   const [attachmentSuggestionsDismissed, setAttachmentSuggestionsDismissed] = useState(false);
   const [selectedAttachmentKeys, setSelectedAttachmentKeys] = useState<Set<string>>(() => new Set());
   const [savedRevision, setSavedRevision] = useState(0);
@@ -433,37 +432,83 @@ export const NoteEditorScreen = () => {
 
   const bodyInput = useRef<TextInput>(null);
   const bodySelection = useRef({ start: 0, end: 0 });
+  const runs = useMemo(() => decode(content), [content]);
+  const latestRuns = useRef(runs);
+  latestRuns.current = runs;
+  const plain = useMemo(() => encode(runs, false), [runs]);
+  const [active, setActive] = useState(0);
+  type Snapshot = { value: string; range: typeof bodySelection.current; mask: number };
+  const undo = useRef<Snapshot[]>([]);
+  const redo = useRef<Snapshot[]>([]);
+  const expected = useRef(content);
+  useEffect(() => {
+    if (expected.current !== content) {
+      undo.current = [];
+      redo.current = [];
+      expected.current = content;
+      setActive(0);
+    }
+  }, [content]);
   useEffect(() => {
     bodySelection.current = { start: 0, end: 0 };
+    undo.current = [];
+    redo.current = [];
+    setActive(0);
     setAttachmentSuggestionsDismissed(false);
-  }, [noteId, isReadingContent]);
-  const { textInputProps, triggers, mentionState } = useMentions({
-    onSelectionChange: (next) => { bodySelection.current = next; },
-    value: content,
-    onChange: setContent,
+  }, [noteId]);
+  const snapshot = () => ({value: content, range: bodySelection.current, mask: active});
+  const commit = (value: string) => {
+    if (value === content) return;
+    undo.current.push(snapshot());
+    if (undo.current.length > 60) undo.current.shift();
+    redo.current = [];
+    latestRuns.current = decode(value);
+    expected.current = value;
+    setContent(value);
+  };
+  const select = (range: typeof bodySelection.current) => {
+    bodySelection.current = range;
+    bodyInput.current?.focus();
+    requestAnimationFrame(() => bodyInput.current?.setSelection(range.start, range.end));
+  };
+  const historyStep = (back: boolean) => {
+    const prev = (back ? undo : redo).current.pop();
+    if (!prev) return;
+    (back ? redo : undo).current.push(snapshot());
+    expected.current = prev.value;
+    setContent(prev.value);
+    setActive(prev.mask);
+    select(prev.range);
+  };
+  const { textInputProps, triggers } = useMentions({
+    onSelectionChange: next => {
+      const prev = bodySelection.current;
+      bodySelection.current = next;
+      if (prev.start !== next.start || prev.end !== next.end) setActive(styleAt(latestRuns.current, next));
+    },
+    value: plain,
+    onChange: next => commit(change(runs, next, active, bodySelection.current.start)),
     triggersConfig: attachmentMentions,
   });
-  const applyMark = (mark: Mark | '@') => {
-    if (mark === '@' && !attachmentTags.length) {
-      Alert.alert(t('editor.attachmentSuggestions'), t('editor.attachmentSuggestionsEmpty'));
-      return;
+  const toggle = (bit: number) => {
+    const range = bodySelection.current;
+    if (range.start !== range.end) commit(format(runs, range, bit));
+    setActive(active ^ bit);
+    select(range);
+  };
+  const addTag = () => {
+    if (!attachmentTags.length) return Alert.alert(t('editor.attachmentSuggestions'), t('editor.attachmentSuggestionsEmpty'));
+    setAttachmentSuggestionsDismissed(false);
+    if (triggers.attachment.keyword !== undefined) return bodyInput.current?.focus();
+    let at = bodySelection.current.end, offset = 0;
+    for (const r of runs) {
+      if (r.reference && at > offset && at < offset + r.text.length) at = offset + r.text.length;
+      offset += r.text.length;
     }
-    if (mark === '@' && triggers.attachment.keyword !== undefined) {
-      setAttachmentSuggestionsDismissed(false);
-      bodyInput.current?.focus();
-      return;
-    }
-    const edit = editRange(mentionState.parts, bodySelection.current, mark);
-    if (!edit) {
-      Alert.alert(t('editor.formatHelp'));
-      return;
-    }
-    if (mark === '@') setAttachmentSuggestionsDismissed(false);
-    setContent(content.slice(0, edit.at) + edit.insert + content.slice(edit.at + edit.remove));
-    const next = { start: edit.start, end: edit.end };
-    bodySelection.current = next;
-    bodyInput.current?.focus();
-    requestAnimationFrame(() => bodyInput.current?.setSelection(next.start, next.end));
+    const visible = runs.map(r => r.text).join('');
+    const insert = at && !/\s/.test(visible[at-1]) ? ' @' : '@';
+    textInputProps.onChangeText(visible.slice(0,at) + insert + visible.slice(at));
+    select({start:at+insert.length, end:at+insert.length});
   };
   const attachmentKeyword = triggers.attachment.keyword;
   const suggestedAttachments = useMemo(
@@ -471,7 +516,7 @@ export const NoteEditorScreen = () => {
     [attachmentKeyword, attachmentTags],
   );
   const attachmentSuggestionsVisible =
-    attachmentTags.length > 0 && attachmentKeyword !== undefined && !isReadingContent && !recording && !attachmentSuggestionsDismissed;
+    attachmentTags.length > 0 && attachmentKeyword !== undefined && !recording && !attachmentSuggestionsDismissed;
 
   useEffect(() => {
     if (attachmentKeyword === undefined) setAttachmentSuggestionsDismissed(false);
@@ -1565,7 +1610,6 @@ export const NoteEditorScreen = () => {
           <>
             <TextInput
               value={title}
-              editable={!isReadingContent}
               onChangeText={setTitle}
               multiline
               textAlignVertical="top"
@@ -1580,35 +1624,38 @@ export const NoteEditorScreen = () => {
                 paddingVertical: ui.space.sm,
               }}
             />
-            {!isReadingContent && !recording && !selectedAttachmentKeys.size ? (
-              <View style={{ flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 18, padding: 2, gap: 4, alignSelf: 'flex-start', marginVertical: ui.space.sm }}>
-                <IconButton icon="format-bold" accessibilityLabel={t('editor.bold')} onPress={() => applyMark('**')} />
-                <IconButton icon="format-color-highlight" accessibilityLabel={t('editor.highlight')} onPress={() => applyMark('==')} />
-                <IconButton icon="at" accessibilityLabel={t('editor.attachmentSuggestions')} onPress={() => applyMark('@')} />
+            {!recording && !selectedAttachmentKeys.size ? (
+              <View style={{flexDirection:'row', backgroundColor:colors.surface, borderRadius:18, padding:5, marginVertical:ui.space.sm}}>
+                {([
+                  ['format-bold','editor.bold',1], ['format-italic','editor.italic',2],
+                  ['format-underline','editor.underline',4], ['format-color-highlight','editor.highlight',8],
+                  ['at','editor.attachmentSuggestions',0], ['undo','editor.undo',-1], ['redo','editor.redo',-2],
+                ] as const).map(([icon,label,bit]) => {
+                  const on = bit > 0 && !!(active & bit);
+                  const disabled = bit === -1 ? !undo.current.length : bit === -2 && !redo.current.length;
+                  return <PressableScale key={icon} accessibilityRole="button" accessibilityLabel={t(label)}
+                    accessibilityState={{selected:on, disabled}} disabled={disabled}
+                    onPress={() => bit > 0 ? toggle(bit) : bit === 0 ? addTag() : historyStep(bit === -1)}
+                    style={{flex:1, height:44, borderRadius:12, alignItems:'center', justifyContent:'center',
+                      opacity:disabled?0.35:1, backgroundColor:on?colors.primary:'transparent'}}>
+                    <MaterialCommunityIcons name={icon} size={21} color={on?colors.surface:colors.text}/>
+                  </PressableScale>;
+                })}
               </View>
             ) : null}
-            {isReadingContent ? (
-              <NoteContentView
-                content={content}
-                audioGroups={audioGroups}
-                files={files}
-                onPressAudio={(groupId) => void editorAttachmentsRef.current?.toggleGroupPlayback(groupId)}
-                onPressFile={(file) => void openFile(file)}
-              />
-            ) : (
               <TextInput
                 {...textInputProps}
                 ref={bodyInput}
-                children={<Text>{mentionState.parts.map((part, i) => part.data ? (
-                  <Text key={i} style={{ color: colors.primary, fontFamily: getFontFamily(language, '600') }}>{part.text}</Text>
-                ) : spans(part.text).map((span, j) => (
-                  <Text key={i + '-' + j} style={{
-                    fontWeight: span.bold && language !== 'bn' ? '700' : undefined,
-                    fontFamily: getFontFamily(language, span.bold ? '600' : '400'),
-                    backgroundColor: span.highlight ? '#FFDB72' : undefined,
-                    color: span.highlight ? '#33260D' : colors.text,
-                  }}>{span.raw}</Text>
-                )))}</Text>}
+                children={<Text>{runs.map((r,i) => (
+                  <Text key={i} style={{
+                    fontWeight: r.mask & 1 && language !== 'bn' ? '700' : undefined,
+                    fontFamily: getFontFamily(language, r.mask & 1 || r.reference ? '600' : '400'),
+                    fontStyle: r.mask & 2 ? 'italic' : undefined,
+                    textDecorationLine: r.mask & 4 ? 'underline' : undefined,
+                    backgroundColor: r.mask & 8 ? '#FFDB72' : r.reference ? colors.surfaceVariant : undefined,
+                    color: r.mask & 8 ? '#33260D' : r.reference ? colors.primary : colors.text,
+                  }}>{r.text}</Text>
+                ))}</Text>}
                 placeholder={t('editor.contentPlaceholder')}
                 placeholderTextColor={colors.textSecondary}
                 multiline
@@ -1625,7 +1672,6 @@ export const NoteEditorScreen = () => {
                   paddingTop: ui.space.sm,
                 }}
               />
-            )}
           </>
         }
         footer={<View />}
@@ -1650,11 +1696,6 @@ export const NoteEditorScreen = () => {
         }
       >
         <LanguageToggleButton />
-        <IconButton
-          icon={isReadingContent ? 'pencil-outline' : 'book-open-variant'}
-          accessibilityLabel={t(isReadingContent ? 'editor.editMode' : 'editor.readMode')}
-          onPress={() => setIsReadingContent((prev) => !prev)}
-        />
         <AppText
           variant="caption"
           color={isEditNotSaved ? colors.primary : colors.textSecondary}
@@ -1755,7 +1796,6 @@ export const NoteEditorScreen = () => {
           />
         ) : (
           <>
-            {isReadingContent ? <View /> : (
             <View style={barShadow}>
               <GlassSurface
                 radius={ui.radius.pill}
@@ -1788,7 +1828,6 @@ export const NoteEditorScreen = () => {
                 />
               </GlassSurface>
             </View>
-            )}
 
             <View style={barShadow}>
               <GlassSurface

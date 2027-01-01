@@ -5,6 +5,10 @@ type Translations = Record<string, string>;
 export const translations: Record<Language, Translations> = {
   bn: {
     'editor.bold': 'মোটা অক্ষর',
+    'editor.italic': 'তির্যক',
+    'editor.underline': 'নিচে দাগ',
+    'editor.undo': 'পূর্বাবস্থা',
+    'editor.redo': 'পুনরায় করুন',
     'editor.highlight': 'হাইলাইট',
     'editor.formatHelp': 'ট্যাগ বাদ দিয়ে একটি বাক্যাংশ বা সম্পূর্ণ ফরম্যাট করা অংশ বাছুন।',
     'editor.noMatchingTags': 'কোনো সংযুক্তি মেলেনি',
@@ -430,6 +434,10 @@ export const translations: Record<Language, Translations> = {
   },
   en: {
     'editor.bold': 'Bold',
+    'editor.italic': 'Italic',
+    'editor.underline': 'Underline',
+    'editor.undo': 'Undo',
+    'editor.redo': 'Redo',
     'editor.highlight': 'Highlight',
     'editor.formatHelp': 'Select one phrase or a complete formatted span, without attachment tags.',
     'editor.noMatchingTags': 'No matching attachments',

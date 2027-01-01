@@ -2,7 +2,7 @@ export type Mark = '**' | '==';
 export type Range = { start: number; end: number };
 
 // Formatting is confined to plain text runs. Never rewrite an attachment token.
-export const spans = (text: string) => {
+const legacySpans = (text: string) => {
   const parts: { text: string; raw: string; bold: boolean; highlight: boolean }[] = [];
   let offset = 0;
   const plain = (raw: string) => parts.push({ raw, text: raw, bold: false, highlight: false });
@@ -90,4 +90,21 @@ export function editRange(parts: readonly { text: string; data?: { original: str
     const insert = cursor ? ' @' : '@';
     return { at: rawLength, remove: 0, insert, start: cursor + insert.length, end: cursor + insert.length };
   }
+}
+
+// Delimit runs independently so adjacent styles, whitespace and literal ** survive.
+export const wrapRun = (text: string, mask: number) =>
+  mask || /\*\*|==/.test(text) ? `\u2063${mask.toString(16)}\u2064${text}\u2063/\u2064` : text;
+
+export function spans(text: string) {
+  const result: (ReturnType<typeof legacySpans>[number] & {italic?: boolean; underline?: boolean})[] = [];
+  let offset = 0;
+  for (const match of text.matchAll(/\u2063([0-9a-f])\u2064([\s\S]*?)\u2063\/\u2064/g)) {
+    result.push(...legacySpans(text.slice(offset, match.index)));
+    const mask = parseInt(match[1], 16);
+    result.push({raw:match[0], text:match[2], bold:!!(mask&1), italic:!!(mask&2),
+      underline:!!(mask&4), highlight:!!(mask&8)});
+    offset = match.index + match[0].length;
+  }
+  return result.concat(legacySpans(text.slice(offset)));
 }

@@ -60,6 +60,8 @@ export const NoteContentView = ({
           if (part.reference) return <Text key={index}>{part.text}</Text>;
           return spans(part.text).map((span, i) => (
             <Text key={index + '-' + i} style={{
+              fontStyle: span.italic ? "italic" : undefined,
+              textDecorationLine: span.underline ? "underline" : undefined,
               fontWeight: span.bold && language !== 'bn' ? '700' : undefined,
               fontFamily: getFontFamily(language, span.bold ? '600' : '400'),
               backgroundColor: span.highlight ? '#FFDB72' : undefined,

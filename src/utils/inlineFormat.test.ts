@@ -35,3 +35,21 @@ for (const caret of [0, 2, 4]) {
 check(!editRange([{text:'a*'}],{start:0,end:2},'**'), 'reject ambiguous bold');
 check(!editRange([{text:'a='}],{start:0,end:2},'=='), 'reject ambiguous highlight');
 check(!spans('**==a== and ==b==**')[0].highlight, 'separate inner highlights are not a combined span');
+
+import { change, decode, encode, format, styleAt } from './liveEditor';
+import { attachmentTextForSharing, encodeAttachmentReference } from './attachmentReferences';
+
+const ref = encodeAttachmentReference({kind:'file',id:'12345678-1234-4234-9234-123456789012',name:'Map 📍'});
+for(let mask=0;mask<16;mask++) {
+  const first = change([], 'বাংলা 🌿 ', mask, 0);
+  const next = change(decode(first), 'বাংলা 🌿 plain', 0, 'বাংলা 🌿 '.length);
+  check(decode(next)[0].mask === mask && decode(next).at(-1)?.mask===0,'typing toggle');
+  const tagged = change(decode(next),encode(decode(next),false)+' '+ref,mask,100);
+  const selected = format(decode(tagged),{start:1,end:100},8);
+  check(selected.includes(ref),'tag lost after formatting');
+  check(attachmentTextForSharing(selected)==='বাংলা 🌿 plain @Map 📍','sharing leaked markers');
+  check(encode(decode(selected))===selected,'unstable after reopen');
+}
+const combined = format(decode('**hello**'),{start:1,end:4},8);
+check(styleAt(decode(combined),{start:1,end:4})===9,'partial highlight over legacy bold');
+check(attachmentTextForSharing(change([], '**literal** ==text==',0,0))==='**literal** ==text==','literal punctuation');

@@ -96,7 +96,9 @@ export const attachmentTextForSharing = (value: string): string =>
 
 // SQLite may cut a stored mention in the middle of its encoded name or UUID.
 export const attachmentPreview = (source: string, sourceLimit: number): string => {
-  if (source.length < sourceLimit || !source.includes('@[')) return attachmentTextForSharing(source);
+  const truncated = source.length >= sourceLimit;
+  if (truncated) source = source.replace(/\u2063(?:[0-9a-f/]\u2064?)?/g, '');
+  if (!truncated || !source.includes('@[')) return attachmentTextForSharing(source);
   const start = source.lastIndexOf('@[');
   const tail = source.slice(start);
   const closing = tail.indexOf(']');
