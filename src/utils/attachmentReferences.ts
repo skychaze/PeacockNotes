@@ -185,6 +185,7 @@ export const filterAttachmentTags = (tags: readonly AttachmentTag[], keyword: st
   const terms = needle.normalize().split(/\s+/);
   return tags.filter((tag) => {
     const kind = tag.kind === 'audio' ? 'audio voice অডিও' :
+      tag.file.mimeType.startsWith('video/') ? 'file video movie ভিডিও' :
       tag.file.mimeType.startsWith('image/') ? 'image photo ছবি' : tag.file.mimeType === 'application/pdf' ? 'file pdf ফাইল' : 'file ফাইল';
     const label = (tag.displayName + ' ' + kind).normalize().toLowerCase();
     return terms.every(term => label.includes(term));

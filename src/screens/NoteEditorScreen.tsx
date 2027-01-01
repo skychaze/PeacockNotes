@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Audio } from 'expo-av';
+import { Audio, Video, ResizeMode } from 'expo-av';
+import { NoteContentView } from '../components/NoteContentView';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -12,6 +13,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Image,
+  Keyboard,
+  Pressable,
   Modal,
   NativeModules,
   Platform,
@@ -206,6 +209,8 @@ export const NoteEditorScreen = () => {
   const [content, setContent] = useState('');
   const [audios, setAudios] = useState<NoteAudioDraft[]>([]);
   const [files, setFiles] = useState<NoteFileDraft[]>([]);
+  const [videoFile, setVideoFile] = useState<NoteFileDraft | null>(null);
+  const closeMedia = () => { setVideoFile(null); setViewingFileUri(null); };
   const [viewingFileUri, setViewingFileUri] = useState<string | null>(null);
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
   const [isRecordingPaused, setIsRecordingPaused] = useState(false);
@@ -436,8 +441,16 @@ export const NoteEditorScreen = () => {
   const latestRuns = useRef(runs);
   latestRuns.current = runs;
   const plain = useMemo(() => encode(runs, false), [runs]);
+  const [bodyFocused, setBodyFocused] = useState(false);
+  const showLinks = !bodyFocused && runs.some(run => !!run.reference);
   const [tagEnd, setTagEnd] = useState<number | null>(null);
-  const tapStart = useRef(0);
+  // Android Back can hide the keyboard while leaving the input focused.
+  useEffect(() => {
+    if (!bodyFocused) return;
+    const subscription = Keyboard.addListener('keyboardDidHide', () => bodyInput.current?.blur());
+    return () => subscription.remove();
+  }, [bodyFocused]);
+  const tapStart = useRef({ time: 0, x: 0, y: 0 });
   const tapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(tapTimer.current), [noteId]);
   const [active, setActive] = useState(0);
@@ -741,7 +754,7 @@ export const NoteEditorScreen = () => {
     const copiedUris: string[] = [];
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: ['image/*', 'application/pdf'],
+        type: ['image/*', 'video/*', 'application/pdf'],
         multiple: true,
         copyToCacheDirectory: true,
       });
@@ -803,6 +816,12 @@ export const NoteEditorScreen = () => {
   }, [t]);
 
   const openFile = useCallback(async (file: NoteFileDraft) => {
+    if (file.mimeType.toLowerCase().startsWith('video/') ||
+        getFileMimeType(getFileExtension(null, file.displayName, file.uri)).startsWith('video/')) {
+      await editorAttachmentsRef.current?.stopPlayback();
+      setVideoFile(file);
+      return;
+    }
     const isImage = isImageFile(file.mimeType, file.displayName, file.uri);
     if (isImage) {
       setViewingFileUri(file.uri);
@@ -829,8 +848,9 @@ export const NoteEditorScreen = () => {
     setActiveSheet('groupActions');
   }, []);
 
-  const handleBodyTap = () => {
-    if (Date.now() - tapStart.current > 400) return;
+  const handleBodyTap = (x: number, y: number) => {
+    const start = tapStart.current;
+    if (Date.now() - start.time > 400 || Math.hypot(x - start.x, y - start.y) > 10) return;
     // TextInput may deliver the final selection after the press callback.
     clearTimeout(tapTimer.current);
     tapTimer.current = setTimeout(() => {
@@ -1683,14 +1703,30 @@ export const NoteEditorScreen = () => {
                 <AppText variant="bodySmall" color={colors.primary}>{t('editor.removeTag')}</AppText>
               </PressableScale>
             ) : null}
+            {showLinks ? (
+              <Pressable accessible={false} style={{minHeight:230}} onPress={() => bodyInput.current?.focus()}>
+                <NoteContentView content={content} files={files} audioGroups={audioGroups}
+                  onPressFile={file => void openFile(file)}
+                  onPressAudio={id => void editorAttachmentsRef.current?.toggleGroupPlayback(id)}
+                  onEdit={end => {
+                    select({start:end, end});
+                    setTagEnd(end);
+                  }}
+                />
+              </Pressable>
+            ) : null}
               <TextInput
                 {...textInputProps}
+                onFocus={() => setBodyFocused(true)}
+                onBlur={() => { setBodyFocused(false); setTagEnd(null); }}
+                pointerEvents={showLinks ? 'none' : 'auto'}
+                importantForAccessibility={showLinks ? 'no-hide-descendants' : 'auto'}
                 ref={bodyInput}
-                onPressIn={() => {
+                onTouchStart={({nativeEvent}) => {
                   clearTimeout(tapTimer.current);
-                  tapStart.current = Date.now();
+                  tapStart.current = {time:Date.now(), x:nativeEvent.pageX, y:nativeEvent.pageY};
                 }}
-                onPress={handleBodyTap}
+                onTouchEnd={({nativeEvent}) => handleBodyTap(nativeEvent.pageX, nativeEvent.pageY)}
                 onChangeText={text => {
                   clearTimeout(tapTimer.current);
                   if (!removeTag(text)) textInputProps.onChangeText(text);
@@ -1714,6 +1750,7 @@ export const NoteEditorScreen = () => {
                 style={{
                   minHeight: 230,
                   height: contentInputHeight,
+                  ...(showLinks ? {position: 'absolute' as const, opacity: 0, width: '100%' as const} : {}),
                   color: colors.text,
                   fontFamily: getFontFamily(language, '400'),
                   fontSize: ui.type.headline.size,
@@ -2064,13 +2101,13 @@ export const NoteEditorScreen = () => {
       <Modal
         animationType="fade"
         transparent
-        visible={viewingFileUri !== null}
-        onRequestClose={() => setViewingFileUri(null)}
+        visible={viewingFileUri !== null || videoFile !== null}
+        onRequestClose={closeMedia}
         statusBarTranslucent
       >
         <View style={{ flex: 1, backgroundColor: '#000' }}>
           <PressableScale
-            onPress={() => setViewingFileUri(null)}
+            onPress={closeMedia}
             accessibilityRole="button"
             accessibilityLabel={t('editor.close')}
             style={{
@@ -2089,9 +2126,14 @@ export const NoteEditorScreen = () => {
             <MaterialCommunityIcons name="close" size={22} color="#FFF" />
           </PressableScale>
 
-          {viewingFileUri ? (
+          {videoFile ? (
+            <Video source={{uri:videoFile.uri}} useNativeControls shouldPlay
+              resizeMode={ResizeMode.CONTAIN} style={{flex:1, marginTop:insets.top+52, marginBottom:insets.bottom}}
+              onError={() => { closeMedia(); void shareSpecificFile(videoFile); }}
+            />
+          ) : viewingFileUri ? (
             <PressableScale
-              onPress={() => setViewingFileUri(null)}
+              onPress={closeMedia}
               style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
             >
               <Image

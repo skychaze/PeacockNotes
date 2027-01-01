@@ -10,6 +10,13 @@ const MIME_TO_EXTENSION: Record<string, string> = {
   'image/heic': 'heic',
   'image/heif': 'heif',
   'image/svg+xml': 'svg',
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+  'video/x-matroska': 'mkv',
+  'video/x-msvideo': 'avi',
+  'video/3gpp': '3gp',
+  'video/x-m4v': 'm4v',
   'application/pdf': 'pdf',
 };
 
@@ -23,6 +30,13 @@ const EXTENSION_TO_MIME: Record<string, string> = {
   heic: 'image/heic',
   heif: 'image/heif',
   svg: 'image/svg+xml',
+  'mp4': 'video/mp4',
+  'mov': 'video/quicktime',
+  'webm': 'video/webm',
+  'mkv': 'video/x-matroska',
+  'avi': 'video/x-msvideo',
+  '3gp': 'video/3gpp',
+  'm4v': 'video/x-m4v',
   pdf: 'application/pdf',
 };
 
@@ -90,6 +104,7 @@ export const getFileIcon = (mimeType: string) => {
   if (isImageMimeType(mimeType)) {
     return 'file-image-outline';
   }
+  if (mimeType.toLowerCase().startsWith('video/')) return 'video-outline';
   if (mimeType === 'application/pdf') {
     return 'file-pdf-box';
   }

@@ -136,3 +136,10 @@ const encoded = encodeAttachmentReference({kind: 'file', id, name: 'My Report.pd
 for (let i = encoded.indexOf(']') + 1; i < encoded.length; i++) {
   assert(attachmentPreview(encoded.slice(0, i), i) === '…', 'hide truncated attachment metadata');
 }
+
+import { getFileExtension, getFileIcon, getFileMimeType } from './fileFormat';
+for (const ext of ['mp4', 'mov', 'webm', 'mkv', 'avi', '3gp', 'm4v']) {
+  const mime = getFileMimeType(ext);
+  assert(getFileExtension(mime, null, null) === ext, 'video extension ' + ext);
+  assert(getFileIcon(mime) === 'video-outline', 'video icon ' + ext);
+}
