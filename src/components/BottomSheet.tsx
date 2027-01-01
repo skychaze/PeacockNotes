@@ -41,6 +41,10 @@ export const BottomSheet = ({ visible, onClose, title, children }: BottomSheetPr
   const [mounted, setMounted] = useState(visible);
   const travel = Math.min(height * 0.8, 640);
 
+  const sheetBody = useAnimatedStyle(() => ({
+    maxHeight: Math.max(80, height - insets.top - insets.bottom - 132 -
+      getKeyboardOffset(keyboard.height.value, insets.bottom)),
+  }));
   const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value * 0.4 }));
   const panelStyle = useAnimatedStyle(() => ({
     transform: [
@@ -88,7 +92,7 @@ export const BottomSheet = ({ visible, onClose, title, children }: BottomSheetPr
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
       <View pointerEvents="box-none" style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Animated.View style={panelStyle}>
+        <Animated.View style={[{width: '100%', maxWidth: 560, alignSelf: 'center'}, panelStyle]}>
           <GlassSurface
             radius={ui.radius.sheet}
             contentStyle={{ paddingBottom: insets.bottom + ui.space.xl }}
@@ -113,7 +117,11 @@ export const BottomSheet = ({ visible, onClose, title, children }: BottomSheetPr
                 {title}
               </AppText>
             ) : null}
-            <View style={{ paddingTop: ui.space.md }}>{children}</View>
+            <Animated.ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled"
+              style={sheetBody}
+              contentContainerStyle={{ paddingTop: ui.space.md }}>
+              {children}
+            </Animated.ScrollView>
           </GlassSurface>
         </Animated.View>
       </View>

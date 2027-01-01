@@ -28,7 +28,7 @@
     <service android:name=".ManualBackupTaskService" android:exported="false" android:foregroundServiceType="dataSync"/>
     <service android:name=".AutomaticBackupTaskService" android:exported="false" android:foregroundServiceType="dataSync"/>
     <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:exported="false" android:foregroundServiceType="dataSync" tools:node="merge"/>
-    <activity android:name=".MainActivity" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:theme="@style/Theme.App.SplashScreen" android:exported="true" android:screenOrientation="portrait">
+    <activity android:name=".MainActivity" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:theme="@style/Theme.App.SplashScreen" android:exported="true" android:resizeableActivity="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>

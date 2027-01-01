@@ -106,11 +106,10 @@ export const AppUpdateScreen = () => {
     <ScreenContainer>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + ui.space.xxl, ui.space.xxxl) }}
+        contentContainerStyle={{ paddingTop: insets.top + ui.space.sm + TOP_BAR_HEIGHT + ui.space.md, paddingBottom: Math.max(insets.bottom + ui.space.xxl, ui.space.xxxl) }}
         style={{
           flex: 1,
           paddingHorizontal: ui.space.lg,
-          paddingTop: insets.top + ui.space.sm + TOP_BAR_HEIGHT + ui.space.md,
         }}
       >
         <AppText variant="display" style={{ marginBottom: ui.space.lg }}>

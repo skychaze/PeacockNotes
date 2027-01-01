@@ -1,3 +1,4 @@
+import { ImportStatus, type PendingFile } from '../components/ImportStatus';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Audio, Video, ResizeMode } from 'expo-av';
 import { NoteContentView } from '../components/NoteContentView';
@@ -215,6 +216,8 @@ export const NoteEditorScreen = () => {
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
   const [isRecordingPaused, setIsRecordingPaused] = useState(false);
   const [appendTargetGroupId, setAppendTargetGroupId] = useState<string | null>(null);
+  const [pendingFile, setPendingFile] = useState<PendingFile | null>(null);
+  const importing = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(Boolean(route.params.noteId));
   const [loadError, setLoadError] = useState(false);
@@ -672,6 +675,7 @@ export const NoteEditorScreen = () => {
   });
 
   const goHome = async () => {
+    if (importing.current) return Alert.alert(t('editor.waitImport'));
     if (isAutoSavingRef.current) return;
     isAutoSavingRef.current = true;
     try {
@@ -688,6 +692,11 @@ export const NoteEditorScreen = () => {
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('beforeRemove', (event) => {
+      if (importing.current) {
+        event.preventDefault();
+        Alert.alert(t('editor.waitImport'));
+        return;
+      }
       if (skipUnsavedWarningRef.current) {
         return;
       }
@@ -713,7 +722,7 @@ export const NoteEditorScreen = () => {
     });
 
     return unsubscribe;
-  }, [autoSaveBeforeExit, hasUnsavedChanges, navigation]);
+  }, [autoSaveBeforeExit, hasUnsavedChanges, navigation, t]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('blur', () => {
@@ -751,12 +760,14 @@ export const NoteEditorScreen = () => {
   };
 
   const importFile = async () => {
+    if (importing.current) return;
+    importing.current = true;
     const copiedUris: string[] = [];
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ['image/*', 'video/*', 'application/pdf'],
         multiple: true,
-        copyToCacheDirectory: true,
+        copyToCacheDirectory: Platform.OS !== 'android',
       });
       if (result.canceled || result.assets.length === 0) {
         return;
@@ -767,8 +778,14 @@ export const NoteEditorScreen = () => {
       for (const [index, asset] of result.assets.entries()) {
         const extension = getFileExtension(asset.mimeType, asset.name, asset.uri);
         const targetPath = `${directory}/${Date.now()}_${index}_${Math.random().toString(36).slice(2, 8)}.${extension}`;
-        await FileSystem.copyAsync({ from: asset.uri, to: targetPath });
         copiedUris.push(targetPath);
+        setPendingFile({ uri: targetPath, name: asset.name, size: asset.size,
+          index: index + 1, count: result.assets.length, started: Date.now() });
+        await FileSystem.copyAsync({ from: asset.uri, to: targetPath });
+        const info = await FileSystem.getInfoAsync(targetPath);
+        if (!info.exists || (asset.size && asset.size > 0 && info.size !== asset.size)) {
+          throw new Error('Incomplete attachment copy');
+        }
         importedFiles.push({
           portableId: createDraftPortableId(),
           uri: targetPath,
@@ -781,6 +798,9 @@ export const NoteEditorScreen = () => {
       await Promise.all(copiedUris.map((uri) => FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined)));
       console.warn('Failed to import file:', error);
       Alert.alert(t('common.error'), t('editor.fileImportError'));
+    } finally {
+      importing.current = false;
+      setPendingFile(null);
     }
   };
 
@@ -1798,6 +1818,7 @@ export const NoteEditorScreen = () => {
         />
       </TopBar>
 
+      {pendingFile && <ImportStatus key={pendingFile.uri} item={pendingFile} />}
       {attachmentSuggestionsVisible && !selectedAttachmentKeys.size ? (
         <View style={{ paddingHorizontal: ui.space.lg }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 16, padding: 4, width: '100%' }}>
@@ -2034,7 +2055,7 @@ export const NoteEditorScreen = () => {
           onClose={closeSheet}
           title={t('editor.shareAudioPickerTitle')}
         >
-        <ScrollView style={{ maxHeight: 360 }}>
+        <View>
           <View style={{ paddingHorizontal: ui.space.lg, gap: ui.space.sm }}>
             {audioGroups.flatMap((group, groupIndex) =>
               group.segments.map((segment, segmentIndex) => (
@@ -2057,7 +2078,7 @@ export const NoteEditorScreen = () => {
               ))
             )}
           </View>
-        </ScrollView>
+        </View>
         </BottomSheet>
       ) : null}
 
@@ -2067,7 +2088,7 @@ export const NoteEditorScreen = () => {
           onClose={closeSheet}
           title={t('editor.audioLocationTitle')}
         >
-        <ScrollView style={{ maxHeight: 360 }}>
+        <View>
           <View style={{ paddingHorizontal: ui.space.lg, gap: ui.space.sm }}>
             {(audioGroups.find((group) => group.groupId === detailsTargetGroupId)?.segments ?? []).map(
               (segment, index) => (
@@ -2087,7 +2108,7 @@ export const NoteEditorScreen = () => {
               )
             )}
           </View>
-        </ScrollView>
+        </View>
         <View style={{ alignItems: 'flex-end', paddingHorizontal: ui.space.lg, paddingTop: ui.space.md }}>
           <PressableScale onPress={closeSheet} style={{ padding: ui.space.sm }}>
             <AppText variant="headline" color={colors.textSecondary}>

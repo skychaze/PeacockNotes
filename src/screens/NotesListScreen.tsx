@@ -1,9 +1,10 @@
+import { gridLayout, libraryWidth } from '../utils/windowLayout';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { GestureResponderEvent } from 'react-native';
-import { Alert, BackHandler, FlatList, TextInput, View } from 'react-native';
+import { Alert, BackHandler, FlatList, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 import { AppText, getFontFamily } from '../components/AppText';
@@ -115,6 +116,9 @@ export const NotesListScreen = () => {
   const [sortField, setSortField] = useState<SortField>('custom');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [isReorderMode, setIsReorderMode] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
+  const grid = gridLayout(width - insets.left - insets.right, 'notes', fontScale);
+  const columns = sortField === 'custom' && isReorderMode ? 1 : grid.columns;
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>('none');
   const [selectedNoteIds, setSelectedNoteIds] = useState<ReadonlySet<number>>(new Set());
   const [renameValue, setRenameValue] = useState('');
@@ -265,9 +269,12 @@ export const NotesListScreen = () => {
   };
 
   return (
-    <ScreenContainer>
+    <ScreenContainer maxWidth={libraryWidth}>
       <View style={{ flex: 1, paddingHorizontal: ui.space.lg }}>
         <FlatList
+          key={columns}
+          numColumns={columns}
+          columnWrapperStyle={columns > 1 ? { gap: ui.space.md } : undefined}
           data={notes}
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={{
@@ -316,7 +323,7 @@ export const NotesListScreen = () => {
             )
           }
           renderItem={({ item, index }) => (
-            <Animated.View entering={entrance(index)}>
+            <Animated.View entering={entrance(index)} style={{ width: columns > 1 ? grid.cardWidth : '100%' }}>
               <PressableScale
                 accessibilityState={{ selected: selectedNoteIds.has(item.id) }}
                 onPress={() => isSelecting ? toggleNote(item.id) :

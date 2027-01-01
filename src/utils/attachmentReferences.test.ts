@@ -143,3 +143,11 @@ for (const ext of ['mp4', 'mov', 'webm', 'mkv', 'avi', '3gp', 'm4v']) {
   assert(getFileExtension(mime, null, null) === ext, 'video extension ' + ext);
   assert(getFileIcon(mime) === 'video-outline', 'video icon ' + ext);
 }
+
+import { importDuration, importProgress } from './importProgress';
+assert(importProgress(25, 100, 10000, 0).remaining === 30, 'estimate from transfer rate');
+assert(importProgress(25, 100, 10000, 3500).remaining === null, 'hide stalled ETA');
+assert(importProgress(0, 100, 1500, 0).remaining === null, 'waiting for provider');
+assert(importProgress(100, 100, 2000, 0).percent === 99, 'wait for copy confirmation');
+assert(importProgress(500, undefined, 2000, 0).percent === null, 'unknown total');
+assert(importDuration(125) === '2:05', 'duration display');

@@ -201,7 +201,7 @@ export const ImportBackupScreen = () => {
     const checkboxIcon = checkState === 'checked' ? 'checkbox-marked' : checkState === 'indeterminate' ? 'minus-box' : 'checkbox-blank-outline';
     const toggleLabel = expanded ? t('backup.import.folderCollapse') : t('backup.import.folderExpand');
     return (
-      <View key={folder.portableId} style={{ marginLeft: depth * ui.space.md }}>
+      <View key={folder.portableId} style={{ marginLeft: depth > 0 && depth <= 4 ? ui.space.md : 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border }}>
           <PressableScale accessibilityRole="button" accessibilityLabel={`${toggleLabel} ${folder.name}`} onPress={() => toggleExpandedFolder(folder.portableId)} style={{ padding: ui.space.xs }}>
             <MaterialCommunityIcons name={expanded ? 'chevron-down' : 'chevron-right'} size={22} color={colors.textSecondary} />
@@ -217,7 +217,7 @@ export const ImportBackupScreen = () => {
             <MaterialCommunityIcons name={checkboxIcon} size={24} color={checkState === 'checked' || checkState === 'indeterminate' ? colors.primary : colors.textSecondary} />
           </PressableScale>
           <PressableScale accessibilityRole="button" accessibilityLabel={`${toggleLabel} ${folder.name}`} onPress={() => toggleExpandedFolder(folder.portableId)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: ui.space.sm, paddingVertical: ui.space.md, paddingRight: ui.space.xs }}>
-            <AppText variant="headline" numberOfLines={1}>{folder.name}</AppText>
+            <AppText variant="headline" style={{ flex: 1 }} numberOfLines={1}>{folder.name}</AppText>
             <AppText variant="caption" color={colors.textSecondary}>{folder.descendantNoteIds.length}</AppText>
           </PressableScale>
         </View>

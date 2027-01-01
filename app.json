@@ -4,7 +4,7 @@
     "slug": "Note_app",
     "version": "1.1.14",
     "scheme": "peacocknotes",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,

@@ -16,3 +16,18 @@ void Promise.resolve(testKeyboardAwareBottom()).catch((error: unknown) => {
   console.error(error);
   process.exitCode = 1;
 });
+
+import { gridLayout } from './windowLayout';
+assert(gridLayout(360, 'folders').columns === 2, 'phone grid');
+assert(gridLayout(600, 'folders').columns === 3, 'tablet portrait grid');
+assert(gridLayout(800, 'notes').columns === 2, 'tablet notes');
+assert(gridLayout(1280, 'notes').columns === 3, 'tablet landscape notes');
+assert(gridLayout(450, 'notes').columns === 1, 'narrow split window');
+assert(gridLayout(600, 'notes', 1.5).columns === 1, 'large system text');
+for (const width of [280,320,360,599,600,720,800,960,1024,1280,1600]) {
+  for (const kind of ['notes', 'folders'] as const) {
+    const { cardWidth, columns } = gridLayout(width, kind);
+    assert(cardWidth * columns + 12 * (columns - 1) + 32 <= Math.min(width, 1200) + 0.01, 'grid overflow');
+  }
+}
+assert(gridLayout(533, 'notes').columns === 2, 'compact tablet notes');

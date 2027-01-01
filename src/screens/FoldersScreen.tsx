@@ -1,3 +1,4 @@
+import { gridLayout, libraryWidth } from '../utils/windowLayout';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -9,7 +10,6 @@ import {
   Alert,
   BackHandler,
   FlatList,
-  ScrollView,
   TextInput,
   View,
   useWindowDimensions,
@@ -64,10 +64,10 @@ export const FoldersScreen = () => {
   const { colors, isDark, toggleTheme } = useAppColors();
   const { motionEnabled } = useQuality();
   const { t, language } = useLanguage();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const entrance = useEntrance();
-  const cardWidth = (windowWidth - ui.space.lg * 2 - ui.space.md) / 2;
+  const { columns, cardWidth } = gridLayout(windowWidth - insets.left - insets.right, 'folders', fontScale);
 
   const [folders, setFolders] = useState<FolderListItem[]>([]);
   const [backupDiscovery, setBackupDiscovery] = useState(getBackupDiscoverySnapshot());
@@ -329,14 +329,14 @@ export const FoldersScreen = () => {
     : null;
 
   return (
-    <ScreenContainer>
+    <ScreenContainer maxWidth={libraryWidth}>
       <View style={{ flex: 1, paddingHorizontal: ui.space.lg }}>
         <FlatList
-          key={viewMode}
+          key={viewMode + columns}
           data={folders}
           keyExtractor={(item) => String(item.id)}
-          numColumns={viewMode === 'grid' ? 2 : 1}
-          columnWrapperStyle={viewMode === 'grid' ? { gap: ui.space.md } : undefined}
+          numColumns={viewMode === 'grid' ? columns : 1}
+          columnWrapperStyle={viewMode === 'grid' && columns > 1 ? { gap: ui.space.md } : undefined}
           contentContainerStyle={{
             paddingTop: insets.top + ui.space.sm + TOP_BAR_HEIGHT + ui.space.md,
             paddingBottom: listBottomPadding,
@@ -537,11 +537,7 @@ export const FoldersScreen = () => {
       {!isSelecting ? <FAB icon="folder-plus" bottom={fabBottom} onPress={() => setActiveSheet('create')} /> : null}
 
       <BottomSheet visible={activeSheet === 'menu'} onClose={closeSheet} title={t('drawer.quickMenu')}>
-        <ScrollView
-          style={{ height: Math.min(windowHeight * 0.56, 500) }}
-          contentContainerStyle={{ gap: ui.space.md, paddingBottom: ui.space.md }}
-          showsVerticalScrollIndicator={false}
-        >
+        <View style={{ gap: ui.space.md, paddingBottom: ui.space.md }}>
           <AppText variant="headline" style={{ paddingHorizontal: ui.space.lg }}>
             {t('sort.title')}
           </AppText>
@@ -623,7 +619,7 @@ export const FoldersScreen = () => {
               </PressableScale>
             ))}
           </View>
-        </ScrollView>
+        </View>
       </BottomSheet>
 
       <BottomSheet visible={activeSheet === 'backupInfo'} onClose={closeSheet} title={t('home.backupInfo')}>

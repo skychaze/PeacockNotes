@@ -1,5 +1,6 @@
 package com.roy.peacocknotes
 
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 
@@ -17,6 +18,10 @@ class MainActivity : ReactActivity() {
     // This is required for expo-splash-screen.
     setTheme(R.style.AppTheme);
     super.onCreate(null)
+    // Keep the phone layout in portrait without locking tablets or multi-window sessions.
+    if (resources.configuration.smallestScreenWidthDp < 500 && !isInMultiWindowMode) {
+      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
   }
 
   /**
