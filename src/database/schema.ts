@@ -33,7 +33,7 @@ let databaseSuspension: Promise<void> | null = null;
 
 const SQLITE_BUSY_TIMEOUT_MS = 5000;
 const SQLITE_BUSY_RETRY_DELAYS_MS = [75, 200, 500] as const;
-const CURRENT_SCHEMA_VERSION = 5;
+const CURRENT_SCHEMA_VERSION = 6;
 
 const normalizeSearchValue = (value: string | null | undefined): string =>
   (value ?? '').toLowerCase();
@@ -230,6 +230,13 @@ export const initDb = async () => {
   const schemaVersionRow = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version;');
   const schemaVersion = Number(schemaVersionRow?.user_version ?? 0);
   if (schemaVersion >= CURRENT_SCHEMA_VERSION) {
+    return;
+  }
+
+  // Version 6 only refreshes derived text. Archive format versions are independent.
+  if (schemaVersion === 5) {
+    await rebuildStaleSearchRows(db);
+    await db.execAsync('PRAGMA user_version = 6;');
     return;
   }
 

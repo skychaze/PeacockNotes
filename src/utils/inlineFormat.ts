@@ -9,7 +9,7 @@ export const spans = (text: string) => {
   for (const match of text.matchAll(/(\*\*|==)(\S(?:[^\r\n]*?\S)??)\1/g)) {
     if (match.index > offset) plain(text.slice(offset, match.index));
     const inner = match[1] === '**' ? '==' : '**';
-    const combined = match[2].length > 4 && match[2].startsWith(inner) && match[2].endsWith(inner);
+    const combined = match[2].length > 4 && match[2].startsWith(inner) && match[2].endsWith(inner) && !match[2].slice(2, -2).includes(inner);
     parts.push({ raw: match[0], text: combined ? match[2].slice(2, -2) : match[2],
       bold: combined || match[1] === '**', highlight: combined || match[1] === '==' });
     offset = match.index + match[0].length;
@@ -23,6 +23,10 @@ export function editRange(parts: readonly { text: string; data?: { original: str
   let rawLength = 0;
   for (const part of parts) {
     const end = cursor + part.text.length;
+    if (part.data && mark === '@' && range.end >= cursor && range.end <= end) {
+      const insert = ' @';
+      return { at: rawLength + part.data.original.length, remove: 0, insert, start: end + 2, end: end + 2 };
+    }
     if (!part.data && range.start >= cursor && range.end <= end && range.end >= range.start) {
       const a = range.start - cursor;
       const b = range.end - cursor;
@@ -59,9 +63,21 @@ export function editRange(parts: readonly { text: string; data?: { original: str
           const prefix = (bold ? '**' : '') + (highlight ? '==' : '');
           const suffix = (highlight ? '==' : '') + (bold ? '**' : '');
           const from = styled ? pos : left;
+          const remove = styled ? span.raw.length : right - left;
+          const insert = prefix + value + suffix;
+          // Reject ambiguous marker runs if the resulting edit cannot be reversed.
+          if (prefix) {
+            const next = text.slice(0, from) + insert + text.slice(from + remove);
+            let at = 0;
+            const valid = spans(next).some(candidate => {
+              const matches = at === from && candidate.raw === insert && candidate.text === value;
+              at += candidate.raw.length;
+              return matches;
+            });
+            if (!valid) return;
+          }
           const start = cursor + from + prefix.length;
-          return { at: rawLength + from, remove: styled ? span.raw.length : right - left,
-            insert: prefix + value + suffix, start, end: start + value.length };
+          return { at: rawLength + from, remove, insert, start, end: start + value.length };
         }
         pos = limit;
       }

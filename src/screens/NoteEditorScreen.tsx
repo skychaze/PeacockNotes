@@ -433,6 +433,10 @@ export const NoteEditorScreen = () => {
 
   const bodyInput = useRef<TextInput>(null);
   const bodySelection = useRef({ start: 0, end: 0 });
+  useEffect(() => {
+    bodySelection.current = { start: 0, end: 0 };
+    setAttachmentSuggestionsDismissed(false);
+  }, [noteId, isReadingContent]);
   const { textInputProps, triggers, mentionState } = useMentions({
     onSelectionChange: (next) => { bodySelection.current = next; },
     value: content,

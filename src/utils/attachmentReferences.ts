@@ -1,3 +1,4 @@
+import { spans } from './inlineFormat';
 import type { NoteFileDraft } from '../types/models';
 
 export type AttachmentKind = 'audio' | 'file';
@@ -89,15 +90,22 @@ export const parseAttachmentText = (value: string): AttachmentTextPart[] => {
 
 /** Visible text with the stored identity tokens reduced to their names. */
 export const attachmentTextForSharing = (value: string): string =>
-  parseAttachmentText(value).map((part) => part.text).join('');
+  parseAttachmentText(value).map((part) =>
+    part.reference ? part.text : spans(part.text).map(span => span.text).join('')
+  ).join('');
 
 // SQLite may cut a stored mention in the middle of its encoded name or UUID.
 export const attachmentPreview = (source: string, sourceLimit: number): string => {
   if (source.length < sourceLimit || !source.includes('@[')) return attachmentTextForSharing(source);
   const start = source.lastIndexOf('@[');
   const tail = source.slice(start);
-  const partial = /^@\[[^\]\n]*(?:\]\((?:file|audio):[a-f0-9-]*)?$/i.test(tail)
-    && (/%[a-f0-9]{2}/i.test(tail) || tail.includes(']('));
+  const closing = tail.indexOf(']');
+  const suffix = closing < 0 ? '' : tail.slice(closing);
+  const partial = !tail.includes('\n') && (
+    (closing < 0 && /%[a-f0-9]{2}/i.test(tail)) ||
+    (closing >= 0 && (['](file:', '](audio:'].some(prefix => prefix.startsWith(suffix)) ||
+      /^\]\((?:file|audio):[a-f0-9-]*$/i.test(suffix)))
+  );
   return attachmentTextForSharing(partial ? source.slice(0, start) + '…' : source);
 };
 

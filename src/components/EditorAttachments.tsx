@@ -467,9 +467,12 @@ export const EditorAttachments = forwardRef<AudioAttachmentHandle, EditorAttachm
       if (playbackQueueRef.current !== queue) return;
       await Audio.setAudioModeAsync({ staysActiveInBackground: true });
       try {
-        if (isForeground() && playbackQueueRef.current === queue) {
-          await sound.playAsync();
+        if (playbackQueueRef.current !== queue) return;
+        if (!isForeground()) {
+          await stopCurrentPlayback();
+          return;
         }
+        await sound.playAsync();
       } finally {
         await Audio.setAudioModeAsync({ staysActiveInBackground: false });
       }

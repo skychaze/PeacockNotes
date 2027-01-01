@@ -29,3 +29,9 @@ const afterBold = editRange([{ text: '**sunrise**' }], { start: 2, end: 9 }, '@'
 check(afterBold?.at === 11 && afterBold.insert === ' @', 'keep new tag outside bold');
 const nextTag = editRange(parts, { start: 4, end: 4 }, '@');
 check(nextTag?.at === tag.data.original.length && nextTag.insert === ' @', 'separate consecutive tags');
+for (const caret of [0, 2, 4]) {
+  check(editRange([tag], {start: caret, end: caret}, '@')?.at === tag.data.original.length, 'protect leading tag');
+}
+check(!editRange([{text:'a*'}],{start:0,end:2},'**'), 'reject ambiguous bold');
+check(!editRange([{text:'a='}],{start:0,end:2},'=='), 'reject ambiguous highlight');
+check(!spans('**==a== and ==b==**')[0].highlight, 'separate inner highlights are not a combined span');

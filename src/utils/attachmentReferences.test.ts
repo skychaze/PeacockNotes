@@ -130,3 +130,9 @@ void Promise.resolve(runAttachmentReferenceTests()).catch((error: unknown) => {
   console.error(error);
   process.exitCode = 1;
 });
+
+assert(attachmentTextForSharing('The **quick** brown ==fox==') === 'The quick brown fox', 'search and share visible text');
+const encoded = encodeAttachmentReference({kind: 'file', id, name: 'My Report.pdf'});
+for (let i = encoded.indexOf(']') + 1; i < encoded.length; i++) {
+  assert(attachmentPreview(encoded.slice(0, i), i) === '…', 'hide truncated attachment metadata');
+}
