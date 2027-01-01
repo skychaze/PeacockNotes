@@ -53,3 +53,16 @@ for(let mask=0;mask<16;mask++) {
 const combined = format(decode('**hello**'),{start:1,end:4},8);
 check(styleAt(decode(combined),{start:1,end:4})===9,'partial highlight over legacy bold');
 check(attachmentTextForSharing(change([], '**literal** ==text==',0,0))==='**literal** ==text==','literal punctuation');
+
+import { tagAt, deleteTag } from './liveEditor';
+const taggedRuns = decode('**Hi** ' + ref + ' ==there==');
+const end = 'Hi @Map 📍'.length;
+const cursor = {start:end, end};
+check(tagAt(taggedRuns, 4, 'inside')?.reference.name === 'Map 📍', 'tap a tag');
+check(!tagAt(taggedRuns, end, 'inside'), 'end caret must remain editable');
+const removed = deleteTag(taggedRuns, cursor, 'Hi @Map  there');
+check(removed?.caret === 3 && attachmentTextForSharing(removed.value) === 'Hi  there', 'atomic backspace');
+check(!!removed && decode(removed.value)[0].mask === 1 && decode(removed.value).at(-1)?.mask === 8, 'neighbor styles');
+check(!deleteTag(taggedRuns, cursor, 'Hi @Map 📍x there'), 'typing next to tag');
+check(!deleteTag(taggedRuns, {start:2,end}), 'preserve selection edits');
+check(deleteTag(decode(ref+ref), {start:7,end:7})?.value === ref, 'adjacent tags');

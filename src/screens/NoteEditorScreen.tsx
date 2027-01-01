@@ -23,7 +23,7 @@ import {
 } from 'react-native';
 import type { ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { decode, encode, change, styleAt, format } from '../utils/liveEditor';
+import { decode, encode, change, styleAt, format, tagAt, deleteTag } from '../utils/liveEditor';
 import { useMentions } from 'react-native-controlled-mentions';
 import type { TriggersConfig } from 'react-native-controlled-mentions';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -436,6 +436,10 @@ export const NoteEditorScreen = () => {
   const latestRuns = useRef(runs);
   latestRuns.current = runs;
   const plain = useMemo(() => encode(runs, false), [runs]);
+  const [tagEnd, setTagEnd] = useState<number | null>(null);
+  const tapStart = useRef(0);
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(tapTimer.current), [noteId]);
   const [active, setActive] = useState(0);
   type Snapshot = { value: string; range: typeof bodySelection.current; mask: number };
   const undo = useRef<Snapshot[]>([]);
@@ -467,6 +471,7 @@ export const NoteEditorScreen = () => {
     setContent(value);
   };
   const select = (range: typeof bodySelection.current) => {
+    setTagEnd(null);
     bodySelection.current = range;
     bodyInput.current?.focus();
     requestAnimationFrame(() => bodyInput.current?.setSelection(range.start, range.end));
@@ -484,12 +489,22 @@ export const NoteEditorScreen = () => {
     onSelectionChange: next => {
       const prev = bodySelection.current;
       bodySelection.current = next;
+      setTagEnd(next.start === next.end && tagAt(latestRuns.current, next.end, 'end') ? next.end : null);
       if (prev.start !== next.start || prev.end !== next.end) setActive(styleAt(latestRuns.current, next));
     },
     value: plain,
     onChange: next => commit(change(runs, next, active, bodySelection.current.start)),
     triggersConfig: attachmentMentions,
   });
+  const removeTag = (nativeText?: string) => {
+    const edit = deleteTag(runs, bodySelection.current, nativeText);
+    if (!edit) return false;
+    commit(edit.value);
+    const range = { start: edit.caret, end: edit.caret };
+    setActive(styleAt(latestRuns.current, range));
+    select(range);
+    return true;
+  };
   const toggle = (bit: number) => {
     const range = bodySelection.current;
     if (range.start !== range.end) commit(format(runs, range, bit));
@@ -813,6 +828,24 @@ export const NoteEditorScreen = () => {
     setActionsGroupId(groupId);
     setActiveSheet('groupActions');
   }, []);
+
+  const handleBodyTap = () => {
+    if (Date.now() - tapStart.current > 400) return;
+    // TextInput may deliver the final selection after the press callback.
+    clearTimeout(tapTimer.current);
+    tapTimer.current = setTimeout(() => {
+      const { start, end } = bodySelection.current;
+      if (start !== end || !bodyInput.current?.isFocused()) return;
+      const hit = tagAt(latestRuns.current, start, 'inside');
+      if (!hit) return;
+      const tag = resolveAttachment(hit.reference, attachmentCatalog);
+      if (!tag) return;
+      bodyInput.current.setSelection(hit.end, hit.end);
+      bodyInput.current.blur();
+      if (tag.kind === 'file') void openFile(tag.file);
+      else void editorAttachmentsRef.current?.toggleGroupPlayback(tag.groupId);
+    }, 70);
+  };
 
   const openFileActions = useCallback((file: NoteFileDraft) => {
     setActionsFile(file);
@@ -1643,9 +1676,25 @@ export const NoteEditorScreen = () => {
                 })}
               </View>
             ) : null}
+            {tagEnd !== null && tagAt(runs, tagEnd, 'end') ? (
+              <PressableScale accessibilityRole="button" onPress={() => removeTag()}
+                style={{alignSelf:'flex-start', flexDirection:'row', alignItems:'center', gap:6, padding:10}}>
+                <MaterialCommunityIcons name="backspace-outline" size={18} color={colors.primary}/>
+                <AppText variant="bodySmall" color={colors.primary}>{t('editor.removeTag')}</AppText>
+              </PressableScale>
+            ) : null}
               <TextInput
                 {...textInputProps}
                 ref={bodyInput}
+                onPressIn={() => {
+                  clearTimeout(tapTimer.current);
+                  tapStart.current = Date.now();
+                }}
+                onPress={handleBodyTap}
+                onChangeText={text => {
+                  clearTimeout(tapTimer.current);
+                  if (!removeTag(text)) textInputProps.onChangeText(text);
+                }}
                 children={<Text>{runs.map((r,i) => (
                   <Text key={i} style={{
                     fontWeight: r.mask & 1 && language !== 'bn' ? '700' : undefined,

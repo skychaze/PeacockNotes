@@ -4,6 +4,7 @@ type Translations = Record<string, string>;
 
 export const translations: Record<Language, Translations> = {
   bn: {
+    'editor.removeTag': 'ট্যাগ সরান',
     'editor.bold': 'মোটা অক্ষর',
     'editor.italic': 'তির্যক',
     'editor.underline': 'নিচে দাগ',
@@ -433,6 +434,7 @@ export const translations: Record<Language, Translations> = {
     'drawer.madeWithLove': 'Made with Love',
   },
   en: {
+    'editor.removeTag': 'Remove tag',
     'editor.bold': 'Bold',
     'editor.italic': 'Italic',
     'editor.underline': 'Underline',

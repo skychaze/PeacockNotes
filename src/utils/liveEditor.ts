@@ -99,3 +99,32 @@ export function change(runs: Run[], next: string, mask: number, caret: number) {
   }
   return encode(output);
 }
+
+// Android reports UTF-16 offsets in the visible text, without stored IDs.
+export function tagAt(runs: Run[], caret: number, edge: 'inside' | 'end') {
+  let end = 0;
+  for (const run of runs) {
+    const start = end;
+    end += run.text.length;
+    if (run.reference && (edge === 'end' ? caret === end : start <= caret && caret < end)) {
+      return { start, end, reference: run.reference };
+    }
+  }
+}
+
+export function deleteTag(runs: Run[], range: Range, nativeText?: string) {
+  if (range.start !== range.end) return;
+  const tag = tagAt(runs, range.end, 'end');
+  if (!tag) return;
+  // Only intercept a backward deletion, never typing, paste or forward delete.
+  if (nativeText !== undefined) {
+    const text = runs.map(run => run.text).join('');
+    const removed = text.length - nativeText.length;
+    if (removed < 1 || removed > tag.end - tag.start ||
+        nativeText !== text.slice(0, tag.end - removed) + text.slice(tag.end)) return;
+  }
+  return {
+    value: encode([...slice(runs, 0, tag.start), ...slice(runs, tag.end)]),
+    caret: tag.start,
+  };
+}
