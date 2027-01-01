@@ -1,3 +1,4 @@
+import { spans } from '../utils/inlineFormat';
 import { useMemo } from 'react';
 import { Text } from 'react-native';
 import { AppText, getFontFamily } from './AppText';
@@ -56,7 +57,15 @@ export const NoteContentView = ({
       {parts.map((part, index) => {
         const tag = part.reference ? resolveAttachment(part.reference, catalog) : undefined;
         if (!tag) {
-          return <Text key={index}>{part.text}</Text>;
+          if (part.reference) return <Text key={index}>{part.text}</Text>;
+          return spans(part.text).map((span, i) => (
+            <Text key={index + '-' + i} style={{
+              fontWeight: span.bold && language !== 'bn' ? '700' : undefined,
+              fontFamily: getFontFamily(language, span.bold ? '600' : '400'),
+              backgroundColor: span.highlight ? '#FFDB72' : undefined,
+              color: span.highlight ? '#33260D' : colors.text,
+            }}>{span.text}</Text>
+          ));
         }
 
         return (

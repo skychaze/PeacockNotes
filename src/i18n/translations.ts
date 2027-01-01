@@ -4,9 +4,14 @@ type Translations = Record<string, string>;
 
 export const translations: Record<Language, Translations> = {
   bn: {
+    'editor.bold': 'মোটা অক্ষর',
+    'editor.highlight': 'হাইলাইট',
+    'editor.formatHelp': 'ট্যাগ বাদ দিয়ে একটি বাক্যাংশ বা সম্পূর্ণ ফরম্যাট করা অংশ বাছুন।',
+    'editor.noMatchingTags': 'কোনো সংযুক্তি মেলেনি',
     'app.loading': 'প্রস্তুত হচ্ছে...',
     'app.dbSetupError': 'ডেটাবেস সেটআপে সমস্যা হয়েছে। অ্যাপ রিস্টার্ট করুন।',
     'header.folders': 'ফোল্ডার',
+    'folder.summary': '{folders}টি ফোল্ডার · {notes}টি নোট',
     'header.notes': 'নোট',
     'header.noteEditor': 'নোট এডিটর',
     'header.storageUsage': 'স্টোরেজ ব্যবহার',
@@ -63,6 +68,7 @@ export const translations: Record<Language, Translations> = {
     'folder.viewGrid': 'বক্স',
     'folder.viewList': 'সারি',
 
+    'notes.clearSearch': 'অনুসন্ধান মুছুন',
     'notes.searchPlaceholder': 'নোট খুঁজুন',
     'notes.loadingSubtitle': 'এই ফোল্ডারের নোটগুলো আনা হচ্ছে',
     'notes.emptyTitle': 'এখনও কোনো নোট নেই',
@@ -180,8 +186,8 @@ export const translations: Record<Language, Translations> = {
     'editor.deleteSelectedTitle': 'বাছাই করা সংযুক্তি মুছবেন?',
     'editor.deleteSelectedBody': '{count}টি সংযুক্তি এই নোট থেকে সরে যাবে।',
     'editor.shareSelectedError': 'বাছাই করা সংযুক্তি শেয়ার করা যায়নি।',
-    'editor.editSaved': 'Edit: Saved',
-    'editor.editNotSaved': 'Edit: Not saved',
+    'editor.editSaved': 'সংরক্ষিত',
+    'editor.editNotSaved': 'অসংরক্ষিত',
 
     'shareImport.noShareTitle': 'শেয়ার করা ফাইল পাওয়া যায়নি',
     'shareImport.noShareBody': 'অন্য অ্যাপ থেকে Peacock Notes-এ একটি ফাইল শেয়ার করুন।',
@@ -423,9 +429,14 @@ export const translations: Record<Language, Translations> = {
     'drawer.madeWithLove': 'Made with Love',
   },
   en: {
+    'editor.bold': 'Bold',
+    'editor.highlight': 'Highlight',
+    'editor.formatHelp': 'Select one phrase or a complete formatted span, without attachment tags.',
+    'editor.noMatchingTags': 'No matching attachments',
     'app.loading': 'Preparing app...',
     'app.dbSetupError': 'Database setup failed. Please restart the app.',
     'header.folders': 'Folders',
+    'folder.summary': '{folders} folders · {notes} notes',
     'header.notes': 'Notes',
     'header.noteEditor': 'Note Editor',
     'header.storageUsage': 'Storage Usage',
@@ -482,6 +493,7 @@ export const translations: Record<Language, Translations> = {
     'folder.viewGrid': 'Boxes',
     'folder.viewList': 'Rows',
 
+    'notes.clearSearch': 'Clear search',
     'notes.searchPlaceholder': 'Search notes',
     'notes.loadingSubtitle': 'Loading notes from this folder',
     'notes.emptyTitle': 'No notes yet',
@@ -599,8 +611,8 @@ export const translations: Record<Language, Translations> = {
     'editor.deleteSelectedTitle': 'Delete selected attachments?',
     'editor.deleteSelectedBody': 'This removes {count} selected items from this note.',
     'editor.shareSelectedError': 'Could not share the selected attachments.',
-    'editor.editSaved': 'Edit: Saved',
-    'editor.editNotSaved': 'Edit: Not saved',
+    'editor.editSaved': 'Saved',
+    'editor.editNotSaved': 'Unsaved',
 
     'shareImport.noShareTitle': 'No shared files found',
     'shareImport.noShareBody': 'Share a file to Peacock Notes from another app.',

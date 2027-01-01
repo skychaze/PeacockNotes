@@ -16,7 +16,7 @@ type GlassSurfaceProps = PropsWithChildren<{
 
 export const GlassSurface = ({
   radius,
-  blurOn = 'all',
+  blurOn = 'ios',
   intensity,
   fallbackColor,
   style,

@@ -6,7 +6,7 @@ import Animated, {
   withDelay,
   withSpring,
 } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PressableScale } from './PressableScale';
 import { useKeyboardAwareBottom } from './useKeyboardAwareBottom';
@@ -60,11 +60,9 @@ export const FAB = ({ onPress, icon, bottom }: FABProps) => {
         accessibilityRole="button"
         style={{ borderRadius: ui.radius.fab, overflow: 'hidden' }}
       >
-        <LinearGradient
-          colors={colors.gradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+        <View
           style={{
+            backgroundColor: colors.primary,
             width: 56,
             height: 56,
             borderRadius: ui.radius.fab,
@@ -73,7 +71,7 @@ export const FAB = ({ onPress, icon, bottom }: FABProps) => {
           }}
         >
           <MaterialCommunityIcons name={icon} size={26} color={colors.onPrimary} />
-        </LinearGradient>
+        </View>
       </PressableScale>
     </Animated.View>
   );

@@ -7,7 +7,7 @@ export const useEntrance = () => {
 
   return useCallback(
     (index: number) =>
-      motionEnabled ? FadeInDown.duration(300).delay(Math.min(index, 8) * 40) : undefined,
+      motionEnabled && index < 6 ? FadeInDown.duration(200).delay(index * 24) : undefined,
     [motionEnabled]
   );
 };

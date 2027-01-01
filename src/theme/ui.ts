@@ -12,7 +12,7 @@ export const ui: {
   space: { xs: number; sm: number; md: number; lg: number; xl: number; xxl: number; xxxl: number };
   type: Record<TypeVariant, TypeToken>;
 } = {
-  radius: { sm: 8, md: 12, lg: 16, xl: 24, sheet: 28, fab: 18, pill: 999 },
+  radius: { sm: 8, md: 12, lg: 18, xl: 24, sheet: 28, fab: 18, pill: 999 },
   space: { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 },
   type: {
     display: { size: 32, weight: '700', lineHeight: 38 },

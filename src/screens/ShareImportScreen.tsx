@@ -373,11 +373,11 @@ export const ShareImportScreen = () => {
                 {pendingSharedFiles.map((file) => {
                   const size = formatBytes(fileSizes[file.path] ?? 0);
                   return (
-                    <Card key={file.path} style={{ flexDirection: 'row', alignItems: 'center', gap: ui.space.md }}>
+                    <Card key={file.path} tint={colors.atmosphere[1]} style={{ flexDirection: 'row', alignItems: 'center', gap: ui.space.md }}>
                       <MaterialCommunityIcons
                         name={getFileRowIcon(file)}
                         size={24}
-                        color={colors.textSecondary}
+                        color={colors.primary}
                       />
                       <View style={{ flex: 1 }}>
                         <AppText variant="bodySmall" numberOfLines={2}>

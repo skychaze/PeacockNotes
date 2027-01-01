@@ -9,7 +9,7 @@ import type {
   NoteDraft,
   NoteListItem,
 } from '../types/models';
-import { attachmentTextForSharing } from '../utils/attachmentReferences';
+import { attachmentPreview, attachmentTextForSharing } from '../utils/attachmentReferences';
 import { deleteMediaFiles, listManagedMediaFiles } from '../utils/mediaFiles';
 
 export type SortField = 'custom' | 'name' | 'createdAt';
@@ -667,7 +667,7 @@ const mapNoteListItem = (row: NoteListRow): NoteListItem => ({
   portableId: row.portableId,
   folderId: row.folderId,
   title: row.title,
-  contentPreview: attachmentTextForSharing(row.contentPreview ?? '')
+  contentPreview: attachmentPreview(row.contentPreview ?? '', NOTE_PREVIEW_SOURCE_LIMIT)
     .trim()
     .slice(0, NOTE_PREVIEW_CHAR_LIMIT),
   audioCount: Number(row.audioCount ?? 0),

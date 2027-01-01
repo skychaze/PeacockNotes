@@ -38,7 +38,7 @@ export const IconButton = ({
         width: 40,
         height: 40,
         borderRadius: square ? ui.radius.md : ui.radius.pill,
-        backgroundColor: colors.surfaceVariant,
+        backgroundColor: colors.surface,
         alignItems: 'center',
         justifyContent: 'center',
         opacity: disabled ? 0.45 : 1,

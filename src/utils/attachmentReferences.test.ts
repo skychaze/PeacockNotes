@@ -1,4 +1,5 @@
 import {
+  attachmentPreview,
   attachmentTextForSharing,
   attachmentTokenPattern,
   encodeAttachmentReference,
@@ -25,6 +26,11 @@ export function runAttachmentReferenceTests() {
     token === `@[Lecture%20%5B1%5D%20(draft)%20%E0%A6%AC%E0%A6%BE%E0%A6%82%E0%A6%B2%E0%A6%BE.pdf](file:${id})`,
     'names are escaped, identities remain portable',
   );
+  const longToken = encodeAttachmentReference({ kind: 'file', id, name: 'বাংলা'.repeat(20) });
+  assert(attachmentPreview(longToken.slice(0, 480), 480) === '…', 'hide a truncated encoded name');
+  assert(attachmentPreview(token.slice(0, -4), token.length - 4) === '…', 'hide a partial UUID');
+  assert(attachmentPreview(token, token.length) === '@' + name, 'keep a complete token at the limit');
+  assert(attachmentPreview('ordinary @[text', 480) === 'ordinary @[text', 'preserve ordinary prose');
   assert(attachmentTokenPattern.test(token), 'stored tokens match the mentions pattern');
   assert(!attachmentTokenPattern.test('@[x](file:not-a-uuid)'), 'only UUIDv4 tokens count');
 
@@ -70,6 +76,9 @@ export function runAttachmentReferenceTests() {
     tags[0].kind === 'audio' && tags[0].id === 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' && tags[0].segmentCount === 2,
     'audio tags reference the first segment of their group',
   );
+  assert(filterAttachmentTags(tags, 'photo diagram')[0]?.id === otherId, 'image alias and name');
+  assert(filterAttachmentTags(tags, 'ছবি').length === 1, 'Bengali image filter');
+  assert(filterAttachmentTags(tags, 'voice')[0]?.kind === 'audio', 'voice filter');
   assert(filterAttachmentTags(tags, 'lect').length === 1, 'keyword filtering is case-insensitive');
   assert(filterAttachmentTags(tags, '  ').length === 3, 'a bare trigger lists every attachment');
   assert(filterAttachmentTags(tags, 'missing').length === 0, 'unmatched keywords hide every tag');

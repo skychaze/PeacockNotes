@@ -1,9 +1,9 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { GestureResponderEvent } from 'react-native';
-import { Alert, FlatList, TextInput, View } from 'react-native';
+import { Alert, BackHandler, FlatList, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 import { AppText, getFontFamily } from '../components/AppText';
@@ -11,6 +11,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { Chip } from '../components/Chip';
 import { EmptyState } from '../components/EmptyState';
 import { FAB } from '../components/FAB';
+import { KeyboardSpacer } from '../components/KeyboardSpacer';
 import { IconButton } from '../components/IconButton';
 import { LanguageToggleButton } from '../components/LanguageToggleButton';
 import { PressableScale } from '../components/PressableScale';
@@ -32,6 +33,7 @@ import { ui } from '../theme/ui';
 import { useAppColors } from '../theme/useAppColors';
 import type { NoteListItem } from '../types/models';
 import type { RootStackParamList } from '../types/navigation';
+import { retainVisibleSelection } from '../utils/noteSelection';
 import { formatMetaDate } from '../utils/dateFormat';
 import type { RouteProp } from '@react-navigation/native';
 
@@ -40,6 +42,63 @@ type Navigation = NativeStackNavigationProp<RootStackParamList, 'NotesList'>;
 type ActiveSheet = 'none' | 'sort' | 'rename';
 
 const SORT_FIELDS: SortField[] = ['custom', 'name', 'createdAt'];
+
+const NotePreview = memo(({ item }: { item: NoteListItem }) => {
+  const { colors } = useAppColors();
+  const { t, language } = useLanguage();
+  return (
+    <View style={{ flex: 1 }}>
+      <AppText variant="headline" numberOfLines={2}>
+        {item.title}
+      </AppText>
+      <AppText
+        variant="bodySmall"
+        color={colors.textSecondary}
+        numberOfLines={2}
+        style={{ marginTop: ui.space.xs }}
+      >
+        {item.contentPreview || t('common.noText')}
+      </AppText>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: ui.space.md,
+          marginTop: ui.space.sm,
+        }}
+      >
+        <AppText variant="caption" color={colors.textSecondary}>
+          {formatMetaDate(item.updatedAt, language, t)}
+        </AppText>
+        {item.audioCount > 0 ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <MaterialCommunityIcons
+              name="microphone"
+              size={18}
+              color={colors.textSecondary}
+            />
+            <AppText variant="caption" color={colors.textSecondary}>
+              {item.audioCount}
+            </AppText>
+          </View>
+        ) : null}
+        {item.fileCount > 0 ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <MaterialCommunityIcons
+              name="paperclip"
+              size={18}
+              color={colors.textSecondary}
+            />
+            <AppText variant="caption" color={colors.textSecondary}>
+              {item.fileCount}
+            </AppText>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+});
 
 export const NotesListScreen = () => {
   const route = useRoute<Route>();
@@ -51,6 +110,7 @@ export const NotesListScreen = () => {
   const [notes, setNotes] = useState<NoteListItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchQueryForSearch, setSearchQueryForSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [sortField, setSortField] = useState<SortField>('custom');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
@@ -66,7 +126,12 @@ export const NotesListScreen = () => {
   const { folderId, folderName } = route.params;
 
   useEffect(() => {
-    const timer = setTimeout(() => setSearchQueryForSearch(searchQuery), 150);
+    const query = searchQuery.trim();
+    if (!query) {
+      setSearchQueryForSearch('');
+      return;
+    }
+    const timer = setTimeout(() => setSearchQueryForSearch(query), 150);
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
@@ -83,8 +148,11 @@ export const NotesListScreen = () => {
       );
       if (requestId === refreshRequestRef.current) {
         setNotes(result);
+        setAppliedSearch(searchQueryForSearch);
+        setSelectedNoteIds((current) => retainVisibleSelection(current, result));
       }
     } catch (error) {
+      if (requestId !== refreshRequestRef.current) return;
       console.warn('Failed to load notes:', error);
       Alert.alert(t('common.error'), t('notes.loadError'));
     } finally {
@@ -97,6 +165,7 @@ export const NotesListScreen = () => {
   useFocusEffect(
     useCallback(() => {
       void refreshNotes();
+      return () => { refreshRequestRef.current += 1; };
     }, [refreshNotes])
   );
 
@@ -122,7 +191,7 @@ export const NotesListScreen = () => {
   };
 
   const isSearchActive = searchQuery.trim().length > 0;
-  const canReorder = sortField === 'custom' && isReorderMode && !isSearchActive;
+  const canReorder = sortField === 'custom' && isReorderMode && !isSearchActive && !appliedSearch;
 
   const onChangeSortField = (field: SortField) => {
     setSortField(field);
@@ -157,6 +226,15 @@ export const NotesListScreen = () => {
     };
 
   const isSelecting = selectedNoteIds.size > 0;
+  useFocusEffect(useCallback(() => {
+    if (!isSelecting) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSelectedNoteIds(new Set());
+      return true;
+    });
+    return () => subscription.remove();
+  }, [isSelecting]));
+
   const toggleNote = (id: number) => setSelectedNoteIds((current) => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -198,6 +276,7 @@ export const NotesListScreen = () => {
             gap: ui.space.md,
             flexGrow: 1,
           }}
+          keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             <View style={{ gap: ui.space.md, marginBottom: ui.space.sm }}>
@@ -206,11 +285,15 @@ export const NotesListScreen = () => {
               </AppText>
               <SearchBar
                 value={searchQuery}
-                onChangeText={setSearchQuery}
+                onChangeText={(value) => {
+                  if (isSelecting) setSelectedNoteIds(new Set());
+                  setSearchQuery(value);
+                }}
                 placeholder={t('notes.searchPlaceholder')}
               />
             </View>
           }
+          ListFooterComponent={KeyboardSpacer}
           ListEmptyComponent={
             isLoading ? (
               <EmptyState
@@ -218,7 +301,7 @@ export const NotesListScreen = () => {
                 title={t('common.loading')}
                 subtitle={t('notes.loadingSubtitle')}
               />
-            ) : isSearchActive ? (
+            ) : appliedSearch ? (
               <EmptyState
                 iconName="magnify"
                 title={t('notes.emptySearchTitle')}
@@ -246,60 +329,14 @@ export const NotesListScreen = () => {
                 onLongPress={() => toggleNote(item.id)}
                 style={{
                   backgroundColor: colors.surface,
+                  borderWidth: 1.5,
+                  borderColor: selectedNoteIds.has(item.id) ? colors.primary : 'transparent',
                   borderRadius: ui.radius.lg,
                   padding: ui.space.lg,
                 }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-                  <View style={{ flex: 1 }}>
-                    <AppText variant="headline" numberOfLines={2}>
-                      {item.title}
-                    </AppText>
-                    <AppText
-                      variant="bodySmall"
-                      color={colors.textSecondary}
-                      numberOfLines={2}
-                      style={{ marginTop: ui.space.xs }}
-                    >
-                      {item.contentPreview || t('common.noText')}
-                    </AppText>
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: ui.space.md,
-                        marginTop: ui.space.sm,
-                      }}
-                    >
-                      <AppText variant="caption" color={colors.textSecondary}>
-                        {formatMetaDate(item.updatedAt, language, t)}
-                      </AppText>
-                      {item.audioCount > 0 ? (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <MaterialCommunityIcons
-                            name="microphone"
-                            size={18}
-                            color={colors.textSecondary}
-                          />
-                          <AppText variant="caption" color={colors.textSecondary}>
-                            {item.audioCount}
-                          </AppText>
-                        </View>
-                      ) : null}
-                      {item.fileCount > 0 ? (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <MaterialCommunityIcons
-                            name="paperclip"
-                            size={18}
-                            color={colors.textSecondary}
-                          />
-                          <AppText variant="caption" color={colors.textSecondary}>
-                            {item.fileCount}
-                          </AppText>
-                        </View>
-                      ) : null}
-                    </View>
-                  </View>
+                  <NotePreview item={item} />
                   {selectedNoteIds.has(item.id) ? <MaterialCommunityIcons name="checkbox-marked-circle" size={24} color={colors.primary} /> : null}
 
                   {sortField === 'custom' && isReorderMode ? (

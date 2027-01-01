@@ -83,7 +83,7 @@ export const BottomSheet = ({ visible, onClose, title, children }: BottomSheetPr
   }
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    <View style={[StyleSheet.absoluteFill, { zIndex: 100 }]} pointerEvents="box-none">
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }, scrimStyle]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
@@ -91,7 +91,7 @@ export const BottomSheet = ({ visible, onClose, title, children }: BottomSheetPr
         <Animated.View style={panelStyle}>
           <GlassSurface
             radius={ui.radius.sheet}
-            contentStyle={{ paddingBottom: ui.space.xl }}
+            contentStyle={{ paddingBottom: insets.bottom + ui.space.xl }}
             style={{ borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}
           >
             <View style={{ alignItems: 'center', paddingTop: ui.space.sm }}>

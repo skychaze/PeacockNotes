@@ -91,6 +91,16 @@ export const parseAttachmentText = (value: string): AttachmentTextPart[] => {
 export const attachmentTextForSharing = (value: string): string =>
   parseAttachmentText(value).map((part) => part.text).join('');
 
+// SQLite may cut a stored mention in the middle of its encoded name or UUID.
+export const attachmentPreview = (source: string, sourceLimit: number): string => {
+  if (source.length < sourceLimit || !source.includes('@[')) return attachmentTextForSharing(source);
+  const start = source.lastIndexOf('@[');
+  const tail = source.slice(start);
+  const partial = /^@\[[^\]\n]*(?:\]\((?:file|audio):[a-f0-9-]*)?$/i.test(tail)
+    && (/%[a-f0-9]{2}/i.test(tail) || tail.includes(']('));
+  return attachmentTextForSharing(partial ? source.slice(0, start) + '…' : source);
+};
+
 /**
  * Rewrite every token the callback resolves, keeping the identity untouched.
  * Tokens the callback declines stay byte-for-byte as they were.
@@ -162,7 +172,13 @@ export const listAttachmentTags = (catalog: AttachmentCatalog): AttachmentTag[] 
 export const filterAttachmentTags = (tags: readonly AttachmentTag[], keyword: string): AttachmentTag[] => {
   const needle = keyword.trim().toLowerCase();
   if (!needle) return [...tags];
-  return tags.filter((tag) => tag.displayName.toLowerCase().includes(needle));
+  const terms = needle.normalize().split(/\s+/);
+  return tags.filter((tag) => {
+    const kind = tag.kind === 'audio' ? 'audio voice অডিও' :
+      tag.file.mimeType.startsWith('image/') ? 'image photo ছবি' : tag.file.mimeType === 'application/pdf' ? 'file pdf ফাইল' : 'file ফাইল';
+    const label = (tag.displayName + ' ' + kind).normalize().toLowerCase();
+    return terms.every(term => label.includes(term));
+  });
 };
 
 /**

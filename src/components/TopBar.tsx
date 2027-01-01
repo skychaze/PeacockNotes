@@ -1,7 +1,6 @@
 import type { PropsWithChildren, ReactNode } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GlassSurface } from './GlassSurface';
 import { IconButton } from './IconButton';
 import { useLanguage } from '../i18n/LanguageContext';
 import { ui } from '../theme/ui';
@@ -33,37 +32,18 @@ export const TopBar = ({ onBack, leading, children }: TopBarProps) => {
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: ui.space.sm }}>
         {onBack ? (
-          <GlassSurface
-            radius={ui.radius.pill}
-            contentStyle={{
-              width: TOP_BAR_HEIGHT,
-              height: TOP_BAR_HEIGHT,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <IconButton
-              icon="arrow-left"
-              onPress={onBack}
-              accessibilityLabel={t('common.back')}
-            />
-          </GlassSurface>
+          <IconButton
+            icon="arrow-left"
+            onPress={onBack}
+            accessibilityLabel={t('common.back')}
+          />
         ) : null}
         {leading}
       </View>
 
-      <GlassSurface
-        radius={ui.radius.pill}
-        contentStyle={{
-          height: TOP_BAR_HEIGHT,
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: ui.space.sm,
-          gap: ui.space.sm,
-        }}
-      >
+      <View style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: ui.space.sm }}>
         {children}
-      </GlassSurface>
+      </View>
     </View>
   );
 };

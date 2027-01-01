@@ -1,5 +1,5 @@
 import type { PropsWithChildren } from 'react';
-import { LinearGradient } from 'expo-linear-gradient';
+import { View } from 'react-native';
 import { AppText } from './AppText';
 import { PressableScale } from './PressableScale';
 import { useAppColors } from '../theme/useAppColors';
@@ -23,21 +23,14 @@ export const PrimaryButton = ({
       disabled={disabled}
       accessibilityRole="button"
       style={{
-        borderRadius: ui.radius.pill,
+        borderRadius: 14,
         overflow: 'hidden',
         backgroundColor: disabled ? colors.surfaceVariant : colors.primary,
       }}
     >
-      <LinearGradient
-        colors={
-          disabled
-            ? [colors.surfaceVariant, colors.surfaceVariant]
-            : ['rgba(255,255,255,0.10)', 'rgba(255,255,255,0)']
-        }
-        start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 1 }}
+      <View
         style={{
-          height: 48,
+          minHeight: 48,
           alignItems: 'center',
           justifyContent: 'center',
           paddingHorizontal: ui.space.lg,
@@ -51,7 +44,7 @@ export const PrimaryButton = ({
         >
           {children}
         </AppText>
-      </LinearGradient>
+      </View>
     </PressableScale>
   );
 };

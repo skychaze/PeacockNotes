@@ -10,13 +10,11 @@ import {
   BackHandler,
   FlatList,
   ScrollView,
-  StyleSheet,
   TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { AppText, getFontFamily } from '../components/AppText';
 import { AppUpdateIndicator } from '../components/AppUpdateIndicator';
@@ -24,7 +22,6 @@ import { BottomSheet } from '../components/BottomSheet';
 import { Chip } from '../components/Chip';
 import { EmptyState } from '../components/EmptyState';
 import { FAB } from '../components/FAB';
-import { GlassSurface } from '../components/GlassSurface';
 import { IconButton } from '../components/IconButton';
 import { LanguageToggleButton } from '../components/LanguageToggleButton';
 import { PressableScale } from '../components/PressableScale';
@@ -55,6 +52,8 @@ import { formatBackupDate } from '../utils/backupDate';
 type Navigation = NativeStackNavigationProp<RootStackParamList, 'Folders'>;
 
 type ActiveSheet = 'none' | 'menu' | 'create' | 'rename' | 'backupInfo';
+const folderAccentOrder = [3, 0, 5, 1, 4, 6];
+const folderIcons = ['leaf', 'map-outline', 'book-open-page-variant', 'coffee-outline', 'camera-outline', 'music-note-outline'] as const;
 type FolderViewMode = 'grid' | 'list';
 
 const SORT_FIELDS: SortField[] = ['custom', 'name', 'createdAt'];
@@ -317,6 +316,12 @@ export const FoldersScreen = () => {
     if (folder) onOpenRenameFolder(folder);
   };
 
+  const noteCount = folders.reduce((sum, folder) => sum + folder.noteCount, 0);
+  const summary = language === 'en'
+    ? [folders.length === 1 ? '1 folder' : folders.length + ' folders',
+       noteCount === 1 ? '1 note' : noteCount + ' notes'].join(' · ')
+    : t('folder.summary', { folders: folders.length, notes: noteCount });
+
   const newestBackup = backupDiscovery.value.collection?.complete
     ? [...backupDiscovery.value.collection.archives]
       .filter((archive) => archive.state === 'valid')
@@ -339,9 +344,12 @@ export const FoldersScreen = () => {
             flexGrow: 1,
           }}
           ListHeaderComponent={
-            <AppText variant="display" style={{ marginBottom: ui.space.sm }}>
-              {t('header.folders')}
-            </AppText>
+            <View style={{ gap: ui.space.xs, marginBottom: ui.space.sm }}>
+              <AppText variant="display">{t('header.folders')}</AppText>
+              <AppText variant="caption" color={colors.textSecondary}>
+                {summary}
+              </AppText>
+            </View>
           }
           ListEmptyComponent={
             isLoading ? (
@@ -359,7 +367,8 @@ export const FoldersScreen = () => {
             )
           }
           renderItem={({ item, index }) => {
-            const accent = FOLDER_ACCENTS[Math.abs(Number(item.id)) % FOLDER_ACCENTS.length];
+            const slot = Math.abs(item.id - 1);
+            const accent = FOLDER_ACCENTS[folderAccentOrder[slot % folderAccentOrder.length]];
             const tint = isDark ? accent.dark : accent.light;
             const ink = isDark ? accent.inkDark : accent.inkLight;
             const isReorderModeActive = sortField === 'custom' && isReorderMode;
@@ -385,39 +394,25 @@ export const FoldersScreen = () => {
                   onLongPress={() => toggleFolder(item.id)}
                   style={{ flex: 1 }}
                 >
-                    <GlassSurface
-                      radius={ui.radius.lg}
-                      fallbackColor={tint}
-                      style={{ flex: 1 }}
-                      contentStyle={{
-                        padding: viewMode === 'list' ? ui.space.md : ui.space.lg,
-                        gap: ui.space.sm,
-                        flex: 1,
-                      }}
-                    >
-                    <View
-                      pointerEvents="none"
-                      style={[
-                        StyleSheet.absoluteFillObject,
-                        { backgroundColor: tint, opacity: 0.28 },
-                      ]}
-                    />
-                    <LinearGradient
-                      pointerEvents="none"
-                      colors={['rgba(255,255,255,0.12)', 'rgba(255,255,255,0)']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 0, y: 1 }}
-                      style={StyleSheet.absoluteFillObject}
-                    />
+                  <View style={{
+                    backgroundColor: tint,
+                    borderRadius: 21,
+                    borderWidth: 2,
+                    borderColor: selectedFolderIds.has(item.id) ? ink : 'transparent',
+                    padding: viewMode === 'list' ? ui.space.md : ui.space.lg,
+                    minHeight: viewMode === 'grid' ? 128 : undefined,
+                    gap: ui.space.xs,
+                    flex: 1,
+                  }}>
                     {viewMode === 'list' ? (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: ui.space.md }}>
-                        <MaterialCommunityIcons name="folder" size={24} color={ink} />
+                        <MaterialCommunityIcons name={folderIcons[slot % folderIcons.length]} size={24} color={ink} />
                         <View style={{ flex: 1, gap: ui.space.xs }}>
-                          <AppText variant="headline" numberOfLines={1}>
+                          <AppText variant="headline" color={ink} numberOfLines={1}>
                             {item.name}
                           </AppText>
                           <AppText variant="caption" color={ink} style={{ opacity: 0.8 }}>
-                            {t('folder.notesCount', { count: item.noteCount })}
+                            {language === 'en' && item.noteCount === 1 ? '1 note' : t('folder.notesCount', { count: item.noteCount })}
                           </AppText>
                         </View>
                         {selectedFolderIds.has(item.id) ? <MaterialCommunityIcons name="checkbox-marked-circle" size={24} color={colors.primary} /> : null}
@@ -447,7 +442,7 @@ export const FoldersScreen = () => {
                             justifyContent: 'space-between',
                           }}
                         >
-                          <MaterialCommunityIcons name="folder" size={24} color={ink} />
+                          <MaterialCommunityIcons name={folderIcons[slot % folderIcons.length]} size={29} color={ink} />
                           {selectedFolderIds.has(item.id) ? <MaterialCommunityIcons name="checkbox-marked-circle" size={24} color={colors.primary} /> : null}
                           {isReorderModeActive ? (
                             <View style={{ flexDirection: 'row', gap: ui.space.xs }}>
@@ -466,15 +461,15 @@ export const FoldersScreen = () => {
                             </View>
                           ) : null}
                         </View>
-                        <AppText variant="headline" numberOfLines={2}>
+                        <AppText variant="headline" color={ink} numberOfLines={2} style={{ marginTop: ui.space.md }}>
                           {item.name}
                         </AppText>
                         <AppText variant="caption" color={ink} style={{ opacity: 0.8 }}>
-                          {t('folder.notesCount', { count: item.noteCount })}
+                          {language === 'en' && item.noteCount === 1 ? '1 note' : t('folder.notesCount', { count: item.noteCount })}
                         </AppText>
                       </>
                     )}
-                  </GlassSurface>
+                  </View>
                 </PressableScale>
               </Animated.View>
             );
@@ -490,8 +485,8 @@ export const FoldersScreen = () => {
             accessibilityLabel={`${t('header.updates')}, v${appVersion}`}
             style={{ gap: ui.space.xs }}
           >
-            <AppText variant="caption" color={colors.textSecondary} style={{ opacity: 0.7 }}>
-              v{appVersion}
+            <AppText variant="caption" color={colors.textSecondary} numberOfLines={1} style={{ maxWidth: 110 }}>
+              {showUpdateIndicator || isSelecting || windowWidth < 380 ? 'v' + appVersion : 'Peacock Notes'}
             </AppText>
             {availableVersion ? (
               <Animated.View entering={motionEnabled ? FadeIn.duration(160) : undefined}>
@@ -530,8 +525,12 @@ export const FoldersScreen = () => {
         </> : <>
           <LanguageToggleButton />
           <IconButton icon={isDark ? 'weather-sunny' : 'weather-night'} accessibilityLabel={isDark ? t('theme.useLight') : t('theme.useDark')} accessibilityState={{ checked: isDark }} onPress={toggleTheme} />
-          <IconButton icon="information-outline" accessibilityLabel={t('home.backupInfo')} onPress={() => void openBackupInfo()} />
-          <IconButton icon="dots-vertical" accessibilityLabel={t('drawer.quickMenu')} onPress={() => setActiveSheet('menu')} />
+          <IconButton
+            icon={viewMode === 'grid' ? 'format-list-bulleted' : 'view-grid-outline'}
+            accessibilityLabel={t(viewMode === 'grid' ? 'folder.viewList' : 'folder.viewGrid')}
+            onPress={() => changeViewMode(viewMode === 'grid' ? 'list' : 'grid')}
+          />
+          <IconButton icon="tune-variant" accessibilityLabel={t('drawer.quickMenu')} onPress={() => setActiveSheet('menu')} />
         </>}
       </TopBar>
 
@@ -602,6 +601,10 @@ export const FoldersScreen = () => {
           </View>
 
           <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: ui.space.sm }}>
+            <PressableScale onPress={() => void openBackupInfo()} style={{ flexDirection: 'row', alignItems: 'center', gap: ui.space.md, padding: ui.space.lg }}>
+              <MaterialCommunityIcons name="information-outline" size={22} color={colors.textSecondary} />
+              <AppText variant="headline">{t('home.backupInfo')}</AppText>
+            </PressableScale>
             {menuRows.map((row) => (
               <PressableScale
                 key={row.label}

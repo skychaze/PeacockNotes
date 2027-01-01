@@ -16,12 +16,14 @@ import {
   NativeModules,
   Platform,
   ScrollView,
+  Text,
   TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
 import type { ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { editRange, spans, type Mark } from '../utils/inlineFormat';
 import { useMentions } from 'react-native-controlled-mentions';
 import type { TriggersConfig } from 'react-native-controlled-mentions';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,6 +40,7 @@ import {
 } from '../components/EditorAttachments';
 import { EditorRecordingBar } from '../components/EditorRecordingBar';
 import { GlassSurface } from '../components/GlassSurface';
+import { KeyboardSpacer } from '../components/KeyboardSpacer';
 import { IconButton } from '../components/IconButton';
 import { LanguageToggleButton } from '../components/LanguageToggleButton';
 import { NoteContentView } from '../components/NoteContentView';
@@ -70,7 +73,7 @@ import {
   resolveAttachment,
   rewriteAttachmentReferences,
 } from '../utils/attachmentReferences';
-import { getFileExtension, getFileIcon, getFileMimeType, isImageFile, isImageMimeType, isPdfMimeType } from '../utils/fileFormat';
+import { getFileExtension, getFileIcon, getFileMimeType, isImageFile } from '../utils/fileFormat';
 import { createDraftPortableId } from '../utils/portableId';
 import { shouldAutoSaveBeforeHome } from '../utils/editorExit';
 
@@ -428,21 +431,46 @@ export const NoteEditorScreen = () => {
     },
   }), [colors.primary, language]);
 
-  const { textInputProps, triggers } = useMentions({
+  const bodyInput = useRef<TextInput>(null);
+  const bodySelection = useRef({ start: 0, end: 0 });
+  const { textInputProps, triggers, mentionState } = useMentions({
+    onSelectionChange: (next) => { bodySelection.current = next; },
     value: content,
     onChange: setContent,
     triggersConfig: attachmentMentions,
   });
+  const applyMark = (mark: Mark | '@') => {
+    if (mark === '@' && !attachmentTags.length) {
+      Alert.alert(t('editor.attachmentSuggestions'), t('editor.attachmentSuggestionsEmpty'));
+      return;
+    }
+    if (mark === '@' && triggers.attachment.keyword !== undefined) {
+      setAttachmentSuggestionsDismissed(false);
+      bodyInput.current?.focus();
+      return;
+    }
+    const edit = editRange(mentionState.parts, bodySelection.current, mark);
+    if (!edit) {
+      Alert.alert(t('editor.formatHelp'));
+      return;
+    }
+    if (mark === '@') setAttachmentSuggestionsDismissed(false);
+    setContent(content.slice(0, edit.at) + edit.insert + content.slice(edit.at + edit.remove));
+    const next = { start: edit.start, end: edit.end };
+    bodySelection.current = next;
+    bodyInput.current?.focus();
+    requestAnimationFrame(() => bodyInput.current?.setSelection(next.start, next.end));
+  };
   const attachmentKeyword = triggers.attachment.keyword;
   const suggestedAttachments = useMemo(
     () => (attachmentKeyword === undefined ? [] : filterAttachmentTags(attachmentTags, attachmentKeyword)),
     [attachmentKeyword, attachmentTags],
   );
   const attachmentSuggestionsVisible =
-    attachmentKeyword !== undefined && !isReadingContent && !recording && !attachmentSuggestionsDismissed;
+    attachmentTags.length > 0 && attachmentKeyword !== undefined && !isReadingContent && !recording && !attachmentSuggestionsDismissed;
 
   useEffect(() => {
-    setAttachmentSuggestionsDismissed(false);
+    if (attachmentKeyword === undefined) setAttachmentSuggestionsDismissed(false);
   }, [attachmentKeyword]);
 
   const hasUnsavedChanges = useMemo(() => {
@@ -1533,6 +1561,7 @@ export const NoteEditorScreen = () => {
           <>
             <TextInput
               value={title}
+              editable={!isReadingContent}
               onChangeText={setTitle}
               multiline
               textAlignVertical="top"
@@ -1540,13 +1569,20 @@ export const NoteEditorScreen = () => {
               placeholderTextColor={colors.textSecondary}
               style={{
                 color: colors.text,
-                fontSize: 28,
+                fontSize: 25,
                 fontWeight: language === 'bn' ? undefined : '700',
                 fontFamily: getFontFamily(language, '700'),
                 lineHeight: 36,
                 paddingVertical: ui.space.sm,
               }}
             />
+            {!isReadingContent && !recording && !selectedAttachmentKeys.size ? (
+              <View style={{ flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 18, padding: 2, gap: 4, alignSelf: 'flex-start', marginVertical: ui.space.sm }}>
+                <IconButton icon="format-bold" accessibilityLabel={t('editor.bold')} onPress={() => applyMark('**')} />
+                <IconButton icon="format-color-highlight" accessibilityLabel={t('editor.highlight')} onPress={() => applyMark('==')} />
+                <IconButton icon="at" accessibilityLabel={t('editor.attachmentSuggestions')} onPress={() => applyMark('@')} />
+              </View>
+            ) : null}
             {isReadingContent ? (
               <NoteContentView
                 content={content}
@@ -1558,12 +1594,22 @@ export const NoteEditorScreen = () => {
             ) : (
               <TextInput
                 {...textInputProps}
+                ref={bodyInput}
+                children={<Text>{mentionState.parts.map((part, i) => part.data ? (
+                  <Text key={i} style={{ color: colors.primary, fontFamily: getFontFamily(language, '600') }}>{part.text}</Text>
+                ) : spans(part.text).map((span, j) => (
+                  <Text key={i + '-' + j} style={{
+                    fontWeight: span.bold && language !== 'bn' ? '700' : undefined,
+                    fontFamily: getFontFamily(language, span.bold ? '600' : '400'),
+                    backgroundColor: span.highlight ? '#FFDB72' : undefined,
+                    color: span.highlight ? '#33260D' : colors.text,
+                  }}>{span.raw}</Text>
+                )))}</Text>}
                 placeholder={t('editor.contentPlaceholder')}
                 placeholderTextColor={colors.textSecondary}
                 multiline
                 scrollEnabled={false}
                 textAlignVertical="top"
-                onFocus={() => setAttachmentSuggestionsDismissed(false)}
                 onContentSizeChange={(event) => onContentSizeChange(event.nativeEvent.contentSize.height + 24)}
                 style={{
                   minHeight: 230,
@@ -1582,7 +1628,7 @@ export const NoteEditorScreen = () => {
         contentContainerStyle={{
           paddingHorizontal: ui.space.lg,
           paddingTop: insets.top + ui.space.sm + TOP_BAR_HEIGHT + ui.space.md,
-          paddingBottom: 140 + Math.max(insets.bottom, 12),
+          paddingBottom: ui.space.md,
         }}
       />
 
@@ -1609,7 +1655,7 @@ export const NoteEditorScreen = () => {
           variant="caption"
           color={isEditNotSaved ? colors.primary : colors.textSecondary}
           numberOfLines={1}
-          style={{ maxWidth: 88, textAlign: 'center' }}
+          style={{ flexShrink: 1, maxWidth: 88, textAlign: 'center' }}
         >
           {t(isEditNotSaved ? 'editor.editNotSaved' : 'editor.editSaved')}
         </AppText>
@@ -1620,6 +1666,28 @@ export const NoteEditorScreen = () => {
           onPress={() => void saveNote()}
         />
       </TopBar>
+
+      {attachmentSuggestionsVisible && !selectedAttachmentKeys.size ? (
+        <View style={{ paddingHorizontal: ui.space.lg }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 16, padding: 4, width: '100%' }}>
+            <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={{ alignItems: 'center', gap: 6 }}>
+              {!suggestedAttachments.length ? <AppText variant="bodySmall">{t('editor.noMatchingTags')}</AppText> : null}
+              {suggestedAttachments.map(tag => (
+                <PressableScale key={tag.tagId} accessibilityRole="button" onPress={() => {
+                  triggers.attachment.onSelect({ id: tag.tagId, name: tag.displayName });
+                  setAttachmentSuggestionsDismissed(true);
+                }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 220, padding: 10, borderRadius: 14, backgroundColor: colors.surfaceVariant }}>
+                  <MaterialCommunityIcons name={tag.kind === 'audio' ? 'waveform' : getFileIcon(tag.file.mimeType) as keyof typeof MaterialCommunityIcons.glyphMap} size={20} color={colors.primary} />
+                  <AppText numberOfLines={1} ellipsizeMode="middle" style={{ flexShrink: 1 }}>{tag.displayName}</AppText>
+                </PressableScale>
+              ))}
+            </ScrollView>
+            <IconButton icon="close" accessibilityLabel={t('common.cancel')} onPress={() => setAttachmentSuggestionsDismissed(true)} />
+          </View>
+        </View>
+      ) : null}
+      <View style={{ height: TOP_BAR_HEIGHT + ui.space.md }} />
+      <KeyboardSpacer />
 
       <Animated.View
         style={[
@@ -1683,6 +1751,7 @@ export const NoteEditorScreen = () => {
           />
         ) : (
           <>
+            {isReadingContent ? <View /> : (
             <View style={barShadow}>
               <GlassSurface
                 radius={ui.radius.pill}
@@ -1715,6 +1784,7 @@ export const NoteEditorScreen = () => {
                 />
               </GlassSurface>
             </View>
+            )}
 
             <View style={barShadow}>
               <GlassSurface
@@ -1747,78 +1817,6 @@ export const NoteEditorScreen = () => {
           </>
         )}
       </Animated.View>
-
-      <BottomSheet
-        visible={attachmentSuggestionsVisible}
-        onClose={() => setAttachmentSuggestionsDismissed(true)}
-        title={t('editor.attachmentSuggestions')}
-      >
-        {suggestedAttachments.length > 0 ? (
-          <ScrollView
-            style={{ maxHeight: 320 }}
-            contentContainerStyle={{ paddingHorizontal: ui.space.lg, paddingBottom: ui.space.sm }}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={{ gap: ui.space.sm }}>
-              {suggestedAttachments.map((tag) => (
-                <PressableScale
-                  key={tag.tagId}
-                  onPress={() => {
-                    setAttachmentSuggestionsDismissed(true);
-                    triggers.attachment.onSelect({ id: tag.tagId, name: tag.displayName });
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={tag.displayName}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: ui.space.md,
-                    backgroundColor: colors.surfaceVariant,
-                    borderRadius: ui.radius.md,
-                    paddingHorizontal: ui.space.md,
-                    paddingVertical: ui.space.sm,
-                  }}
-                >
-                  <MaterialCommunityIcons
-                    name={
-                      tag.kind === 'audio'
-                        ? 'waveform'
-                        : (getFileIcon(tag.file.mimeType) as keyof typeof MaterialCommunityIcons.glyphMap)
-                    }
-                    size={20}
-                    color={colors.primary}
-                  />
-                  <View style={{ flex: 1 }}>
-                    <AppText variant="headline" numberOfLines={1}>
-                      {tag.displayName}
-                    </AppText>
-                    <AppText variant="caption" color={colors.textSecondary}>
-                      {tag.kind === 'audio'
-                        ? tag.segmentCount > 1
-                          ? t('editor.audioSegments', { count: tag.segmentCount })
-                          : t('editor.attachmentKindAudio')
-                        : isImageMimeType(tag.file.mimeType)
-                          ? t('editor.attachmentKindImage')
-                          : isPdfMimeType(tag.file.mimeType)
-                            ? t('editor.attachmentKindPdf')
-                            : t('editor.attachmentKindFile')}
-                    </AppText>
-                  </View>
-                </PressableScale>
-              ))}
-            </View>
-          </ScrollView>
-        ) : (
-          <AppText
-            variant="body"
-            color={colors.textSecondary}
-            style={{ paddingHorizontal: ui.space.lg }}
-          >
-            {t('editor.attachmentSuggestionsEmpty')}
-          </AppText>
-        )}
-      </BottomSheet>
 
       {activeSheet === 'overflow' ? (
         <ActionSheet visible onClose={closeSheet} rows={overflowRows} />

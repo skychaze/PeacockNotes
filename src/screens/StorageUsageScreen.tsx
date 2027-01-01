@@ -5,7 +5,6 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AnimatedRing } from '../components/AnimatedRing';
 import { AppText } from '../components/AppText';
 import { IconButton } from '../components/IconButton';
 import { LanguageToggleButton } from '../components/LanguageToggleButton';
@@ -295,21 +294,16 @@ export const StorageUsageScreen = () => {
           {t('header.storageUsage')}
         </AppText>
 
-        <View style={{ alignItems: 'center', marginBottom: ui.space.lg }}>
-          <AnimatedRing
-            progress={isLoading ? 0 : 1}
-            size={170}
-            strokeWidth={12}
-            color={colors.primary}
-            trackColor={colors.surfaceVariant}
-          >
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-              <AppText variant="display">{total.value}</AppText>
-              <AppText variant="caption" color={colors.textSecondary}>
-                {total.unit}
-              </AppText>
-            </View>
-          </AnimatedRing>
+        <View style={{ backgroundColor: colors.surface, padding: ui.space.xl, borderRadius: ui.radius.lg, marginBottom: ui.space.lg }}>
+          <AppText variant="display">{isLoading ? t('common.loading') : total.value + ' ' + total.unit}</AppText>
+          <View style={{ flexDirection: 'row', height: 11, borderRadius: 6, overflow: 'hidden', marginVertical: ui.space.md, backgroundColor: colors.surfaceVariant }}>
+            {rows.map((row, index) => {
+              const accent = FOLDER_ACCENTS[index % FOLDER_ACCENTS.length];
+              return row.value > 0 ? (
+                <View key={row.key} style={{ flex: row.value / storage.totalBytes, backgroundColor: isDark ? accent.inkDark : accent.inkLight }} />
+              ) : null;
+            })}
+          </View>
           <AppText variant="caption" color={colors.textSecondary} style={{ marginTop: ui.space.sm }}>
             {t('storage.totalLabel')}
           </AppText>
@@ -356,7 +350,7 @@ export const StorageUsageScreen = () => {
                   <ProgressFill
                     progress={ratio}
                     trackColor={colors.surfaceVariant}
-                    fillColor={colors.primary}
+                    fillColor={ink}
                   />
                 </View>
                 <AppText variant="caption" color={colors.textSecondary}>

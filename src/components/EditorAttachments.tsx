@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Audio } from 'expo-av';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
-import { Alert, Image, SectionList, View } from 'react-native';
+import { Alert, AppState, Image, Platform, SectionList, View } from 'react-native';
 import type { SectionListRenderItemInfo, StyleProp, ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { AnimatedBars } from './AnimatedBars';
@@ -47,6 +47,7 @@ type EditorAttachmentsProps = {
 };
 
 type PlaybackQueue = {
+  groupId: string;
   segments: NoteAudioDraft[];
   nextIndex: number;
   startedAtMillis: number;
@@ -134,6 +135,8 @@ const useRecordingSeconds = (recordingActive: boolean, recordingPaused: boolean)
   return seconds;
 };
 
+const AttachmentSeparator = () => <View style={{ height: ui.space.sm }} />;
+
 const AudioGroupRow = ({
   group,
   isCurrent,
@@ -155,7 +158,6 @@ const AudioGroupRow = ({
   const { t } = useLanguage();
   const entrance = useEntrance();
   const isAppendRecording = recordingActive && recordingGroupId === group.groupId;
-  const didLongPressRef = useRef(false);
 
   return (
     <Animated.View
@@ -170,10 +172,6 @@ const AudioGroupRow = ({
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: ui.space.md }}>
         <PressableScale
           onPress={() => {
-            if (didLongPressRef.current) {
-              didLongPressRef.current = false;
-              return;
-            }
             if (selectionActive) {
               onToggleSelection(group.groupId);
               return;
@@ -181,7 +179,6 @@ const AudioGroupRow = ({
             void onTogglePlayback(group.groupId, group.segments);
           }}
           onLongPress={() => {
-            didLongPressRef.current = true;
             onToggleSelection(group.groupId);
           }}
           accessibilityRole="button"
@@ -207,16 +204,11 @@ const AudioGroupRow = ({
 
         <PressableScale
           onPress={() => {
-            if (didLongPressRef.current) {
-              didLongPressRef.current = false;
-              return;
-            }
             if (selectionActive) {
               onToggleSelection(group.groupId);
             }
           }}
           onLongPress={() => {
-            didLongPressRef.current = true;
             onToggleSelection(group.groupId);
           }}
           accessibilityRole="button"
@@ -300,7 +292,6 @@ const FileRow = ({
   const entrance = useEntrance();
   const iconName = getFileIcon(file.mimeType) as keyof typeof MaterialCommunityIcons.glyphMap;
   const isImage = isImageFile(file.mimeType, file.displayName, file.uri);
-  const didLongPressRef = useRef(false);
 
   return (
     <Animated.View
@@ -316,10 +307,6 @@ const FileRow = ({
     >
       <PressableScale
         onPress={() => {
-          if (didLongPressRef.current) {
-            didLongPressRef.current = false;
-            return;
-          }
           if (selectionActive) {
             onToggleSelection(file);
             return;
@@ -327,7 +314,6 @@ const FileRow = ({
           onOpen(file);
         }}
         onLongPress={() => {
-          didLongPressRef.current = true;
           onToggleSelection(file);
         }}
         accessibilityRole="button"
@@ -401,25 +387,19 @@ export const EditorAttachments = forwardRef<AudioAttachmentHandle, EditorAttachm
   );
   const soundRef = useRef<Audio.Sound | null>(null);
   const playbackQueueRef = useRef<PlaybackQueue | null>(null);
-  const isPlaybackStoppingRef = useRef(false);
-
   const stopCurrentPlayback = useCallback(async () => {
-    isPlaybackStoppingRef.current = true;
-    try {
-      const currentSound = soundRef.current;
-      if (currentSound) {
-        await currentSound.stopAsync();
-        await currentSound.unloadAsync();
-      }
-    } catch {
-    } finally {
-      soundRef.current = null;
-      playbackQueueRef.current = null;
-      setIsPlaying(false);
-      setPlayingGroupId(null);
-      setPlaybackPositionMillis(0);
-      setPlaybackDurationMillis(0);
-      isPlaybackStoppingRef.current = false;
+    // Invalidate pending loads before awaiting native cleanup. A late callback
+    // from this sound must never advance or stop a newly selected recording.
+    const sound = soundRef.current;
+    soundRef.current = null;
+    playbackQueueRef.current = null;
+    setIsPlaying(false);
+    setPlayingGroupId(null);
+    setPlaybackPositionMillis(0);
+    setPlaybackDurationMillis(0);
+    if (sound) {
+      sound.setOnPlaybackStatusUpdate(null);
+      await sound.unloadAsync().catch(() => undefined);
     }
   }, []);
 
@@ -439,15 +419,21 @@ export const EditorAttachments = forwardRef<AudioAttachmentHandle, EditorAttachm
 
     const currentSound = soundRef.current;
     if (currentSound) {
-      await currentSound.unloadAsync().catch(() => undefined);
       soundRef.current = null;
+      currentSound.setOnPlaybackStatusUpdate(null);
+      await currentSound.unloadAsync().catch(() => undefined);
+      if (playbackQueueRef.current !== queue) return;
     }
 
     const { sound } = await Audio.Sound.createAsync({ uri: segment.uri });
+    if (playbackQueueRef.current !== queue) {
+      await sound.unloadAsync().catch(() => undefined);
+      return;
+    }
     soundRef.current = sound;
 
     sound.setOnPlaybackStatusUpdate((status) => {
-      if (!status.isLoaded || playbackQueueRef.current !== queue) {
+      if (!status.isLoaded || playbackQueueRef.current !== queue || soundRef.current !== sound) {
         return;
       }
 
@@ -456,9 +442,10 @@ export const EditorAttachments = forwardRef<AudioAttachmentHandle, EditorAttachm
       setPlaybackPositionMillis(elapsed);
       setPlaybackDurationMillis(duration);
 
-      if (status.didJustFinish && !isPlaybackStoppingRef.current) {
+      if (status.didJustFinish) {
         queue.startedAtMillis += status.durationMillis ?? 0;
         void playSegmentQueue(groupId).catch(async (error) => {
+          if (playbackQueueRef.current !== queue) return;
           console.warn('Failed to continue audio queue:', error);
           await stopCurrentPlayback();
           Alert.alert(t('common.error'), t('editor.audioPlayError'));
@@ -466,41 +453,58 @@ export const EditorAttachments = forwardRef<AudioAttachmentHandle, EditorAttachm
       }
     });
 
-    await sound.playAsync();
+    if (AppState.currentState === 'background') {
+      await stopCurrentPlayback();
+      return;
+    }
+    const isForeground = () => AppState.currentState === 'active';
+    try {
+      await sound.playAsync();
+    } catch (error) {
+      // expo-av can retain a stale paused flag after the Android activity resumes.
+      if (Platform.OS !== 'android' || !isForeground() ||
+          !String(error).includes('This experience is currently in the background')) throw error;
+      if (playbackQueueRef.current !== queue) return;
+      await Audio.setAudioModeAsync({ staysActiveInBackground: true });
+      try {
+        if (isForeground() && playbackQueueRef.current === queue) {
+          await sound.playAsync();
+        }
+      } finally {
+        await Audio.setAudioModeAsync({ staysActiveInBackground: false });
+      }
+    }
   }, [stopCurrentPlayback, t]);
 
   const togglePlayback = useCallback(async (groupId: string, segments: NoteAudioDraft[]) => {
+    if (!segments.length) return;
+    const sameGroup = playbackQueueRef.current?.groupId === groupId;
+    const stopped = stopCurrentPlayback();
+    if (sameGroup) return stopped;
+
+    const queue = { groupId, segments, nextIndex: 0, startedAtMillis: 0 };
+    playbackQueueRef.current = queue;
     try {
-      if (soundRef.current && isPlaying && playingGroupId === groupId) {
-        await stopCurrentPlayback();
-        return;
-      }
-
-      if (soundRef.current) {
-        await stopCurrentPlayback();
-      }
-
-      if (segments.length === 0) {
-        return;
-      }
-
+      await stopped;
+      if (playbackQueueRef.current !== queue) return;
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
         playsInSilentModeIOS: true,
       });
 
-      playbackQueueRef.current = { segments, nextIndex: 0, startedAtMillis: 0 };
+      if (playbackQueueRef.current !== queue) return;
       setIsPlaying(true);
       setPlayingGroupId(groupId);
       setPlaybackPositionMillis(0);
       setPlaybackDurationMillis(0);
       await playSegmentQueue(groupId);
     } catch (error) {
+      if (playbackQueueRef.current !== queue) return;
       console.warn('Failed to play audio:', error);
       await stopCurrentPlayback();
       Alert.alert(t('common.error'), t('editor.audioPlayError'));
     }
-  }, [isPlaying, playSegmentQueue, playingGroupId, stopCurrentPlayback, t]);
+  }, [playSegmentQueue, stopCurrentPlayback, t]);
 
   const toggleGroupPlayback = useCallback(async (groupId: string) => {
     const group = audioGroups.find((item) => item.groupId === groupId);
@@ -523,7 +527,13 @@ export const EditorAttachments = forwardRef<AudioAttachmentHandle, EditorAttachm
   }, [audioGroups, playingGroupId, stopCurrentPlayback]);
 
   useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (Platform.OS === 'android' && state === 'background' && playbackQueueRef.current) {
+        void stopCurrentPlayback();
+      }
+    });
     return () => {
+      subscription.remove();
       void stopCurrentPlayback();
     };
   }, [stopCurrentPlayback]);
@@ -624,7 +634,7 @@ export const EditorAttachments = forwardRef<AudioAttachmentHandle, EditorAttachm
         : `file:${item.file.portableId ?? item.file.uri}`}
       renderItem={renderItem}
       renderSectionHeader={renderSectionHeader}
-      ItemSeparatorComponent={() => <View style={{ height: ui.space.sm }} />}
+      ItemSeparatorComponent={AttachmentSeparator}
       ListHeaderComponent={header}
       ListFooterComponent={footer}
       contentContainerStyle={contentContainerStyle}
@@ -633,7 +643,7 @@ export const EditorAttachments = forwardRef<AudioAttachmentHandle, EditorAttachm
       maxToRenderPerBatch={8}
       updateCellsBatchingPeriod={50}
       windowSize={7}
-      removeClippedSubviews
+      removeClippedSubviews={false}
       stickySectionHeadersEnabled={false}
     />
   );

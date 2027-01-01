@@ -17,7 +17,7 @@ export const LanguageToggleButton = () => {
         height: 36,
         borderRadius: 999,
         paddingHorizontal: 12,
-        backgroundColor: colors.surfaceVariant,
+        backgroundColor: colors.surface,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 4,

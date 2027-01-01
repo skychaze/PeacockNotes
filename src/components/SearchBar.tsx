@@ -17,12 +17,13 @@ type SearchBarProps = {
 
 export const SearchBar = ({ value, onChangeText, placeholder, style }: SearchBarProps) => {
   const { colors } = useAppColors();
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
 
   return (
     <GlassSurface
       radius={ui.radius.pill}
-      fallbackColor={colors.surfaceVariant}
+      blurOn="ios"
+      fallbackColor={colors.surface}
       style={style}
       contentStyle={{
         height: 52,
@@ -35,6 +36,7 @@ export const SearchBar = ({ value, onChangeText, placeholder, style }: SearchBar
     >
       <MaterialCommunityIcons name="magnify" size={22} color={colors.textSecondary} />
       <TextInput
+        accessibilityLabel={placeholder}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -49,7 +51,7 @@ export const SearchBar = ({ value, onChangeText, placeholder, style }: SearchBar
         returnKeyType="search"
       />
       {value.length > 0 ? (
-        <IconButton icon="close" size={18} onPress={() => onChangeText('')} />
+        <IconButton icon="close" accessibilityLabel={t('notes.clearSearch')} size={18} onPress={() => onChangeText('')} />
       ) : null}
     </GlassSurface>
   );
